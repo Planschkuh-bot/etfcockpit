@@ -35,8 +35,27 @@ except ImportError:
     def country_name(code):
         return code or "Unbekannt"
 
-COLUMNS = ["Laender_Anzahl", "Laender_Stand", "Laender_Aufteilung"]
+COLUMNS = ["Laender_Anzahl", "Laender_Stand", "Laender_Aufteilung",
+           "Laender_Quelle", "Laender_Status"]
 NOT_AVAILABLE = "n/a"
+
+NO_HOLDINGS_RE = re.compile(
+    r"\b(bitcoin|ethereum|ether|crypto|ripple|xrp|solana|cardano|polkadot|"
+    r"avalanche|chainlink|dogecoin|staked|staking)\b"
+    r"|\b(etp|etc)\b"
+    r"|\b(gold|silver|platinum|palladium) bullion\b"
+    r"|\bphysical (gold|silver|platinum|palladium|copper|oil|brent|wti|"
+    r"natural gas|commodities)\b"
+    r"|\bxetra-gold\b|\beuwax gold\b"
+    r"|\b(2x|3x|5x)\b|\bleveraged?\b|\binverse\b|\bvix\b|\bvolatility\b"
+    r"|\bdaily (long|short)\b|\bwti crude\b|\bcrude oil\b|\bnatural gas\b"
+    r"|\b(commodity|commodities|crude|brent|gasoline|heating oil|agricultur\w*|"
+    r"livestock|carbon|emissions)\b",
+    re.I,
+)
+EQUITY_HINT_RE = re.compile(r"\b(equity|equities|miners|producers|oil & gas)\b", re.I)
+
+
 JUSTETF_URL = "https://www.justetf.com/en/etf-profile.html?isin={isin}"
 JUSTETF_COUNTRY_RE = re.compile(
     r'tl_etf-holdings_countries_value_name">([^<]+)</td>.*?'
@@ -44,8 +63,10 @@ JUSTETF_COUNTRY_RE = re.compile(
     re.S,
 )
 JUSTETF_MIN_INTERVAL = 1.0
+JUSTETF_BLOCK_SECONDS = 1800
 _justetf_lock = threading.Lock()
 _justetf_last = 0.0
+_justetf_blocked_until = 0.0
 HTTP_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                   "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
@@ -63,6 +84,7 @@ def parse_args():
                    help="alle ETFs neu abrufen statt nur fehlende")
     p.add_argument("--limit", type=int, default=0, help="nur die ersten N Zeilen")
     p.add_argument("--match", default="", help="nur ETFs mit Text im Namen")
+    p.add_argument("--no-fetch", action="store_true", help="nur CSV/JSON neu schreiben")
     return p.parse_args()
 
 
@@ -91,20 +113,44 @@ def format_countries(weights):
     return format_pairs([(country_name(code), float(w)) for code, w in weights])
 
 
+def no_holdings_reason(name):
+    if not name:
+        return ""
+    if EQUITY_HINT_RE.search(name) and not re.search(
+            r"\betp\b|\betc\b|bitcoin|ethereum", name, re.I):
+        return ""
+    m = NO_HOLDINGS_RE.search(name)
+    return (m.group(1) or m.group(0)).lower() if m else ""
+
+
 def fetch_justetf(isin):
     """UBS ETFs: the issuer blocks automated access, so use justETF's country table."""
-    global _justetf_last
+    global _justetf_last, _justetf_blocked_until
     with _justetf_lock:
-        wait = JUSTETF_MIN_INTERVAL - (time.time() - _justetf_last)
-        if wait > 0:
-            time.sleep(wait)
-        try:
-            with httpx.Client(headers=HTTP_HEADERS, timeout=30,
-                              follow_redirects=True) as client:
-                resp = client.get(JUSTETF_URL.format(isin=isin))
+        if time.time() < _justetf_blocked_until:
+            raise RuntimeError("justETF vorübergehend gesperrt (403/429)")
+        resp = None
+        for attempt in range(3):
+            wait = JUSTETF_MIN_INTERVAL - (time.time() - _justetf_last)
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                with httpx.Client(headers=HTTP_HEADERS, timeout=30,
+                                  follow_redirects=True) as client:
+                    resp = client.get(JUSTETF_URL.format(isin=isin))
+                _justetf_last = time.time()
+                if resp.status_code in (403, 429):
+                    if attempt < 1:
+                        time.sleep(20)
+                        continue
+                    _justetf_blocked_until = time.time() + JUSTETF_BLOCK_SECONDS
+                    resp.raise_for_status()
                 resp.raise_for_status()
-        finally:
-            _justetf_last = time.time()
+                break
+            finally:
+                _justetf_last = time.time()
+        if resp is None:
+            raise RuntimeError("kein justETF-Abruf möglich")
     pairs = []
     for name, pct in JUSTETF_COUNTRY_RE.findall(resp.text):
         name = name.strip()
@@ -119,11 +165,23 @@ def fetch_justetf(isin):
         "Laender_Anzahl": str(len(pairs)),
         "Laender_Stand": "",
         "Laender_Aufteilung": format_pairs(pairs),
+        "Laender_Quelle": "justETF",
+        "Laender_Status": "ok",
     }
 
 
 def fetch(row):
     isin = row["ISIN"].strip().upper()
+    name = row.get("Name", "")
+    reason = no_holdings_reason(name)
+    if reason:
+        return {
+            "Laender_Anzahl": "",
+            "Laender_Stand": "",
+            "Laender_Aufteilung": NOT_AVAILABLE,
+            "Laender_Quelle": "",
+            "Laender_Status": "keine_holdings",
+        }
     try:
         fund = get_holdings(isin)
         weights = list(fund.weights_by("country"))
@@ -131,10 +189,10 @@ def fetch(row):
             "Laender_Anzahl": str(len(weights)),
             "Laender_Stand": fund.as_of or "",
             "Laender_Aufteilung": format_countries(weights),
+            "Laender_Quelle": "Emittent",
+            "Laender_Status": "ok",
         }
     except Exception:
-        if "ubs" not in row.get("Name", "").lower():
-            raise
         return fetch_justetf(isin)
 
 
@@ -150,7 +208,9 @@ def needs_update(row, refresh, match=""):
         return False
     if refresh:
         return True
-    return not has_data(row)
+    if row.get("Laender_Status") == "keine_holdings":
+        return False
+    return not has_data(row) or row.get("Laender_Status") == "abruf_fehler"
 
 
 def update_rows(rows, workers, refresh, limit, match=""):
@@ -186,9 +246,18 @@ def update_rows(rows, workers, refresh, limit, match=""):
                 except Exception as exc:
                     failed += 1
                     failures.append((isin, f"{type(exc).__name__}: {exc}"))
+                    no_source = "keine Länderdaten" in str(exc)
+                    status = "keine_holdings" if no_source else "abruf_fehler"
                     if not has_data(row):
-                        row.update({"Laender_Anzahl": "", "Laender_Stand": "",
-                                    "Laender_Aufteilung": NOT_AVAILABLE})
+                        row.update({
+                            "Laender_Anzahl": "",
+                            "Laender_Stand": "",
+                            "Laender_Aufteilung": NOT_AVAILABLE,
+                            "Laender_Quelle": "",
+                            "Laender_Status": status,
+                        })
+                    else:
+                        row["Laender_Status"] = status
                 if (done + failed) % 100 == 0:
                     rate = (done + failed) / max(time.time() - start, 0.01)
                     print(f"{done + failed} verarbeitet, {done} ok, {failed} Fehler, "
@@ -225,6 +294,7 @@ def build_json(rows):
         funds[isin] = {
             "name": row.get("Name", ""),
             "as_of": row.get("Laender_Stand", ""),
+            "source": row.get("Laender_Quelle", ""),
             "countries": parse_allocation(row["Laender_Aufteilung"]),
         }
     return {
@@ -255,7 +325,17 @@ def main():
             row.setdefault(col, "")
 
     print(f"{len(rows)} Zeilen aus {args.csv}", file=sys.stderr)
-    update_rows(rows, args.workers, args.refresh, args.limit, args.match)
+    if not args.no_fetch:
+        update_rows(rows, args.workers, args.refresh, args.limit, args.match)
+    for row in rows:
+        if has_data(row):
+            if not row.get("Laender_Status"):
+                row["Laender_Status"] = "ok"
+            if not row.get("Laender_Quelle"):
+                row["Laender_Quelle"] = "Emittent"
+        elif not row.get("Laender_Status"):
+            reason = no_holdings_reason(row.get("Name", ""))
+            row["Laender_Status"] = "keine_holdings" if reason else "abruf_fehler"
     write_csv(args.csv, fields, rows)
 
     data = build_json(rows)
