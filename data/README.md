@@ -4,9 +4,12 @@
   Spalten `Laender_Anzahl`, `Laender_Stand`, `Laender_Aufteilung`.
 - `laender.json` – daraus erzeugt, für die App gedacht:
   `{ "generated_at": ..., "count": ..., "funds": { "<ISIN>": { "name": ..., "as_of": ..., "source": ..., "countries": { "<Land>": <Prozent> } } } }`
-- `fund_details.json` – Detaildaten der Emittenten-ETFs:
+- `fund_details.json` – Detaildaten:
   `positions`, `top10` (`[{name, weight}]`), `sectors`, `currencies`.
-  justETF-ETFs haben dort keine Einträge, weil die Quelle diese Daten nicht liefert.
+  Emittenten-ETFs liefern alles; für justETF-ETFs werden Top-10, Sektoren
+  (Top-Werte plus „Other“) und die Positionszahl mitgelesen, aber keine
+  Währungsaufteilung. justETF begrenzt Abrufe (403 nach ca. 130 Seiten),
+  daher füllen sich die justETF-Details über mehrere monatliche Läufe.
 - Zusätzliche Spalten in der CSV: `Laender_Quelle` (`Emittent` / `justETF`),
   `Laender_Status` (`ok`, `keine_holdings`, `abruf_fehler`) sowie
   `Anzahl_Positionen`, `Top10_Holdings`, `Sektoren`, `Waehrungen`.

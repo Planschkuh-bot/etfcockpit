@@ -64,6 +64,18 @@ JUSTETF_COUNTRY_RE = re.compile(
     r'tl_etf-holdings_countries_value_percentage">([\d.,]+)%',
     re.S,
 )
+JUSTETF_TOP_RE = re.compile(
+    r'tl_etf-holdings_top-holdings_link_name"[^>]*title="([^"]+)".*?'
+    r'tl_etf-holdings_top-holdings_value_percentage">([\d.,]+)%',
+    re.S,
+)
+JUSTETF_SECTOR_RE = re.compile(
+    r'tl_etf-holdings_sectors_value_name">([^<]+)</td>.*?'
+    r'tl_etf-holdings_sectors_value_percentage">([\d.,]+)%',
+    re.S,
+)
+JUSTETF_COUNT_RE = re.compile(
+    r'tl_etf-holdings_top-holdings_count">out of ([\d,.]+)', re.I)
 JUSTETF_MIN_INTERVAL = 1.0
 JUSTETF_BLOCK_SECONDS = 1800
 _justetf_lock = threading.Lock()
@@ -93,6 +105,8 @@ def parse_args():
                    help="justETF-Fallback deaktivieren")
     p.add_argument("--issuer-only", action="store_true",
                    help="nur ETFs mit Emittenten-Daten aktualisieren")
+    p.add_argument("--justetf-details", action="store_true",
+                   help="nur justETF-ETFs ohne Detaildaten abrufen")
     p.add_argument("--details",
                    default=os.path.join(root, "data", "fund_details.json"))
     return p.parse_args()
@@ -184,15 +198,21 @@ def fetch_justetf(isin):
             continue
     if not pairs:
         raise ValueError("keine Länderdaten bei justETF")
+    top = [(name.replace("&amp;", "&"), float(pct.replace(",", ".")))
+           for name, pct in JUSTETF_TOP_RE.findall(resp.text)]
+    sectors = [(name.strip().replace("&amp;", "&"), float(pct.replace(",", ".")))
+               for name, pct in JUSTETF_SECTOR_RE.findall(resp.text)]
+    count = JUSTETF_COUNT_RE.search(resp.text)
     return {
         "Laender_Anzahl": str(len(pairs)),
         "Laender_Stand": "",
         "Laender_Aufteilung": format_pairs(pairs),
         "Laender_Quelle": "justETF",
         "Laender_Status": "ok",
-        "Anzahl_Positionen": "",
-        "Top10_Holdings": "",
-        "Sektoren": "",
+        "Anzahl_Positionen": count.group(1).replace(",", "").replace(".", "")
+                             if count else "",
+        "Top10_Holdings": format_pairs(top[:10]),
+        "Sektoren": format_pairs(sectors),
         "Waehrungen": "",
     }
 
@@ -253,8 +273,11 @@ def needs_update(row, refresh, match=""):
 
 
 def update_rows(rows, workers, refresh, limit, match="", details_only=False,
-                issuer_only=False, allow_justetf=True):
-    if details_only:
+                issuer_only=False, allow_justetf=True, justetf_details=False):
+    if justetf_details:
+        todo = [r for r in rows if r.get("Laender_Quelle") == "justETF"
+                and not r.get("Top10_Holdings")]
+    elif details_only:
         todo = [r for r in rows if r.get("Laender_Quelle") == "Emittent"
                 and not r.get("Top10_Holdings")]
     elif issuer_only:
@@ -422,7 +445,8 @@ def main():
     print(f"{len(rows)} Zeilen aus {args.csv}", file=sys.stderr)
     if not args.no_fetch:
         update_rows(rows, args.workers, args.refresh, args.limit, args.match,
-                    args.details_only, args.issuer_only, not args.no_justetf)
+                    args.details_only, args.issuer_only, not args.no_justetf,
+                    args.justetf_details)
     for row in rows:
         if has_data(row):
             if not row.get("Laender_Status"):
