@@ -1,0 +1,56 @@
+name: Länderaufteilung aktualisieren
+
+on:
+  schedule:
+    # Monatlich am 6. um 04:00 UTC. Die Emittenten veröffentlichen die
+    # Monatsend-Holdings meist in den ersten Tagen des Folgemonats.
+    - cron: "0 4 6 * *"
+  workflow_dispatch:
+    inputs:
+      refresh_all:
+        description: "Alle ETFs neu abrufen (sonst nur fehlende/n.a.)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-laender
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+
+      - name: Abhängigkeiten installieren
+        run: pip install -r tools/requirements.txt
+
+      - name: CSV und JSON aktualisieren
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.refresh_all }}" = "false" ]; then
+            python tools/update_laender.py
+          else
+            python tools/update_laender.py --refresh
+          fi
+
+      - name: Änderungen committen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/etf_alle.csv data/laender.json
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen."
+            exit 0
+          fi
+          git commit -m "Länderaufteilung aktualisieren ($(date -u +%Y-%m))"
+          git push
