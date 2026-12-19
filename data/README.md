@@ -11,3 +11,8 @@ veröffentlicht) oder manuell per „Run workflow“. Das Skript
 `tools/update_laender.py --refresh` ruft die Holdings aller ETFs neu ab,
 schreibt die CSV und erzeugt die JSON. Fehlgeschlagene Abrufe behalten die
 bisherigen Werte; ohne bisherige Werte wird `n/a` gesetzt.
+
+UBS-ETFs werden nicht von `ucits-etf-issuer-holdings` unterstützt; für sie
+liest das Skript die Länderaufteilung aus der justETF-Profilseite (maximal
+ein Abruf pro Sekunde). justETF fasst kleine Positionen als „Other“ zusammen
+und nennt kein Holdings-Datum, daher bleibt `Laender_Stand` dort leer.

@@ -13,11 +13,14 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+import httpx
 from ucits_etf_issuer_holdings import get_holdings
 
 try:
@@ -34,6 +37,20 @@ except ImportError:
 
 COLUMNS = ["Laender_Anzahl", "Laender_Stand", "Laender_Aufteilung"]
 NOT_AVAILABLE = "n/a"
+JUSTETF_URL = "https://www.justetf.com/en/etf-profile.html?isin={isin}"
+JUSTETF_COUNTRY_RE = re.compile(
+    r'tl_etf-holdings_countries_value_name">([^<]+)</td>.*?'
+    r'tl_etf-holdings_countries_value_percentage">([\d.,]+)%',
+    re.S,
+)
+JUSTETF_MIN_INTERVAL = 1.0
+_justetf_lock = threading.Lock()
+_justetf_last = 0.0
+HTTP_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+    "Accept-Language": "en",
+}
 
 
 def parse_args():
@@ -45,6 +62,7 @@ def parse_args():
     p.add_argument("--refresh", action="store_true",
                    help="alle ETFs neu abrufen statt nur fehlende")
     p.add_argument("--limit", type=int, default=0, help="nur die ersten N Zeilen")
+    p.add_argument("--match", default="", help="nur ETFs mit Text im Namen")
     return p.parse_args()
 
 
@@ -64,20 +82,60 @@ def write_csv(path, fields, rows):
     os.replace(tmp, path)
 
 
-def format_countries(weights):
-    pairs = [(country_name(code), float(w)) for code, w in weights]
-    pairs.sort(key=lambda x: -x[1])
+def format_pairs(pairs):
+    pairs = sorted(pairs, key=lambda x: -x[1])
     return "; ".join(f"{name}:{w:.2f}%" for name, w in pairs if w >= 0.005)
 
 
-def fetch(isin):
-    fund = get_holdings(isin)
-    weights = list(fund.weights_by("country"))
+def format_countries(weights):
+    return format_pairs([(country_name(code), float(w)) for code, w in weights])
+
+
+def fetch_justetf(isin):
+    """UBS ETFs: the issuer blocks automated access, so use justETF's country table."""
+    global _justetf_last
+    with _justetf_lock:
+        wait = JUSTETF_MIN_INTERVAL - (time.time() - _justetf_last)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            with httpx.Client(headers=HTTP_HEADERS, timeout=30,
+                              follow_redirects=True) as client:
+                resp = client.get(JUSTETF_URL.format(isin=isin))
+                resp.raise_for_status()
+        finally:
+            _justetf_last = time.time()
+    pairs = []
+    for name, pct in JUSTETF_COUNTRY_RE.findall(resp.text):
+        name = name.strip()
+        name = name.replace("&amp;", "&")
+        try:
+            pairs.append((name, float(pct.replace(",", "."))))
+        except ValueError:
+            continue
+    if not pairs:
+        raise ValueError("keine Länderdaten bei justETF")
     return {
-        "Laender_Anzahl": str(len(weights)),
-        "Laender_Stand": fund.as_of or "",
-        "Laender_Aufteilung": format_countries(weights),
+        "Laender_Anzahl": str(len(pairs)),
+        "Laender_Stand": "",
+        "Laender_Aufteilung": format_pairs(pairs),
     }
+
+
+def fetch(row):
+    isin = row["ISIN"].strip().upper()
+    try:
+        fund = get_holdings(isin)
+        weights = list(fund.weights_by("country"))
+        return {
+            "Laender_Anzahl": str(len(weights)),
+            "Laender_Stand": fund.as_of or "",
+            "Laender_Aufteilung": format_countries(weights),
+        }
+    except Exception:
+        if "ubs" not in row.get("Name", "").lower():
+            raise
+        return fetch_justetf(isin)
 
 
 def has_data(row):
@@ -85,16 +143,18 @@ def has_data(row):
     return bool(value) and value != NOT_AVAILABLE
 
 
-def needs_update(row, refresh):
+def needs_update(row, refresh, match=""):
     if not row.get("ISIN"):
+        return False
+    if match and match.lower() not in row.get("Name", "").lower():
         return False
     if refresh:
         return True
     return not has_data(row)
 
 
-def update_rows(rows, workers, refresh, limit):
-    todo = [r for r in rows if needs_update(r, refresh)]
+def update_rows(rows, workers, refresh, limit, match=""):
+    todo = [r for r in rows if needs_update(r, refresh, match)]
     if limit:
         todo = todo[:limit]
     if not todo:
@@ -113,7 +173,7 @@ def update_rows(rows, workers, refresh, limit):
                     row = next(queue)
                 except StopIteration:
                     break
-                pending[pool.submit(fetch, row["ISIN"].strip().upper())] = row
+                pending[pool.submit(fetch, row)] = row
             if not pending:
                 break
             time.sleep(0.2)
@@ -195,7 +255,7 @@ def main():
             row.setdefault(col, "")
 
     print(f"{len(rows)} Zeilen aus {args.csv}", file=sys.stderr)
-    update_rows(rows, args.workers, args.refresh, args.limit)
+    update_rows(rows, args.workers, args.refresh, args.limit, args.match)
     write_csv(args.csv, fields, rows)
 
     data = build_json(rows)
