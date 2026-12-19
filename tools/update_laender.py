@@ -36,7 +36,9 @@ except ImportError:
         return code or "Unbekannt"
 
 COLUMNS = ["Laender_Anzahl", "Laender_Stand", "Laender_Aufteilung",
-           "Laender_Quelle", "Laender_Status"]
+           "Laender_Quelle", "Laender_Status", "Anzahl_Positionen",
+           "Top10_Holdings", "Sektoren", "Waehrungen"]
+DETAIL_COLUMNS = ["Anzahl_Positionen", "Top10_Holdings", "Sektoren", "Waehrungen"]
 NOT_AVAILABLE = "n/a"
 
 NO_HOLDINGS_RE = re.compile(
@@ -85,6 +87,10 @@ def parse_args():
     p.add_argument("--limit", type=int, default=0, help="nur die ersten N Zeilen")
     p.add_argument("--match", default="", help="nur ETFs mit Text im Namen")
     p.add_argument("--no-fetch", action="store_true", help="nur CSV/JSON neu schreiben")
+    p.add_argument("--details-only", action="store_true",
+                   help="nur Emittenten-ETFs ohne Detaildaten abrufen")
+    p.add_argument("--details",
+                   default=os.path.join(root, "data", "fund_details.json"))
     return p.parse_args()
 
 
@@ -104,9 +110,22 @@ def write_csv(path, fields, rows):
     os.replace(tmp, path)
 
 
+def clean_text(value):
+    return re.sub(r"[;\r\n]+", " ", str(value or "")).strip()
+
+
 def format_pairs(pairs):
-    pairs = sorted(pairs, key=lambda x: -x[1])
+    pairs = sorted(((clean_text(name), float(w)) for name, w in pairs),
+                   key=lambda x: -x[1])
     return "; ".join(f"{name}:{w:.2f}%" for name, w in pairs if w >= 0.005)
+
+
+def format_top(holdings):
+    top = sorted(holdings, key=lambda h: h.weight, reverse=True)[:10]
+    return "; ".join(
+        f"{clean_text(h.name or h.ticker or h.isin)}:{float(h.weight):.2f}%"
+        for h in top if float(h.weight) > 0
+    )
 
 
 def format_countries(weights):
@@ -167,6 +186,10 @@ def fetch_justetf(isin):
         "Laender_Aufteilung": format_pairs(pairs),
         "Laender_Quelle": "justETF",
         "Laender_Status": "ok",
+        "Anzahl_Positionen": "",
+        "Top10_Holdings": "",
+        "Sektoren": "",
+        "Waehrungen": "",
     }
 
 
@@ -174,13 +197,17 @@ def fetch(row):
     isin = row["ISIN"].strip().upper()
     name = row.get("Name", "")
     reason = no_holdings_reason(name)
-    if reason:
+    if reason and not has_data(row):
         return {
             "Laender_Anzahl": "",
             "Laender_Stand": "",
             "Laender_Aufteilung": NOT_AVAILABLE,
             "Laender_Quelle": "",
             "Laender_Status": "keine_holdings",
+            "Anzahl_Positionen": "",
+            "Top10_Holdings": "",
+            "Sektoren": "",
+            "Waehrungen": "",
         }
     try:
         fund = get_holdings(isin)
@@ -191,6 +218,10 @@ def fetch(row):
             "Laender_Aufteilung": format_countries(weights),
             "Laender_Quelle": "Emittent",
             "Laender_Status": "ok",
+            "Anzahl_Positionen": str(len(fund.holdings)),
+            "Top10_Holdings": format_top(fund.holdings),
+            "Sektoren": format_pairs(fund.weights_by("sector")),
+            "Waehrungen": format_pairs(fund.weights_by("currency")),
         }
     except Exception:
         return fetch_justetf(isin)
@@ -208,13 +239,19 @@ def needs_update(row, refresh, match=""):
         return False
     if refresh:
         return True
+    if row.get("Laender_Quelle") == "Emittent" and not row.get("Top10_Holdings"):
+        return True
     if row.get("Laender_Status") == "keine_holdings":
         return False
     return not has_data(row) or row.get("Laender_Status") == "abruf_fehler"
 
 
-def update_rows(rows, workers, refresh, limit, match=""):
-    todo = [r for r in rows if needs_update(r, refresh, match)]
+def update_rows(rows, workers, refresh, limit, match="", details_only=False):
+    if details_only:
+        todo = [r for r in rows if r.get("Laender_Quelle") == "Emittent"
+                and not r.get("Top10_Holdings")]
+    else:
+        todo = [r for r in rows if needs_update(r, refresh, match)]
     if limit:
         todo = todo[:limit]
     if not todo:
@@ -305,6 +342,50 @@ def build_json(rows):
     }
 
 
+def parse_top(value):
+    out = []
+    for part in value.split("; "):
+        if not part:
+            continue
+        name, pct = part.rsplit(":", 1)
+        try:
+            out.append({"name": name, "weight": round(float(pct.rstrip("%")), 4)})
+        except ValueError:
+            continue
+    return out
+
+
+def build_details(rows):
+    funds = {}
+    for row in rows:
+        isin = row.get("ISIN", "").strip().upper()
+        if not isin:
+            continue
+        positions = row.get("Anzahl_Positionen", "").strip()
+        top = row.get("Top10_Holdings", "").strip()
+        if not positions and not top:
+            continue
+        try:
+            count = int(positions) if positions else None
+        except ValueError:
+            count = None
+        funds[isin] = {
+            "name": row.get("Name", ""),
+            "as_of": row.get("Laender_Stand", ""),
+            "source": row.get("Laender_Quelle", ""),
+            "positions": count,
+            "top10": parse_top(top),
+            "sectors": parse_allocation(row.get("Sektoren", "")),
+            "currencies": parse_allocation(row.get("Waehrungen", "")),
+        }
+    return {
+        "generated_at": datetime.now(timezone.utc).replace(microsecond=0)
+                        .isoformat().replace("+00:00", "Z"),
+        "count": len(funds),
+        "funds": funds,
+    }
+
+
 def write_json(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -326,7 +407,8 @@ def main():
 
     print(f"{len(rows)} Zeilen aus {args.csv}", file=sys.stderr)
     if not args.no_fetch:
-        update_rows(rows, args.workers, args.refresh, args.limit, args.match)
+        update_rows(rows, args.workers, args.refresh, args.limit, args.match,
+                    args.details_only)
     for row in rows:
         if has_data(row):
             if not row.get("Laender_Status"):
@@ -342,6 +424,12 @@ def main():
     write_json(args.json, data)
     size = os.path.getsize(args.json)
     print(f"{data['count']} ETFs in {args.json} ({size / 1024:.0f} KB)", file=sys.stderr)
+
+    details = build_details(rows)
+    write_json(args.details, details)
+    dsize = os.path.getsize(args.details)
+    print(f"{details['count']} ETFs in {args.details} ({dsize / 1024:.0f} KB)",
+          file=sys.stderr)
     return 0
 
 

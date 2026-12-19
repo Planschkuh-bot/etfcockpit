@@ -4,8 +4,12 @@
   Spalten `Laender_Anzahl`, `Laender_Stand`, `Laender_Aufteilung`.
 - `laender.json` – daraus erzeugt, für die App gedacht:
   `{ "generated_at": ..., "count": ..., "funds": { "<ISIN>": { "name": ..., "as_of": ..., "source": ..., "countries": { "<Land>": <Prozent> } } } }`
-- Zusätzliche Spalten in der CSV: `Laender_Quelle` (`Emittent` / `justETF`)
-  und `Laender_Status` (`ok`, `keine_holdings`, `abruf_fehler`).
+- `fund_details.json` – Detaildaten der Emittenten-ETFs:
+  `positions`, `top10` (`[{name, weight}]`), `sectors`, `currencies`.
+  justETF-ETFs haben dort keine Einträge, weil die Quelle diese Daten nicht liefert.
+- Zusätzliche Spalten in der CSV: `Laender_Quelle` (`Emittent` / `justETF`),
+  `Laender_Status` (`ok`, `keine_holdings`, `abruf_fehler`) sowie
+  `Anzahl_Positionen`, `Top10_Holdings`, `Sektoren`, `Waehrungen`.
 
 Aktualisierung: GitHub Action `.github/workflows/update-laender.yml` läuft
 monatlich am 6. um 04:00 UTC (Monatsend-Holdings sind dann bei den Emittenten
