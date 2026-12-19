@@ -2,15 +2,16 @@ name: Länderaufteilung aktualisieren
 
 on:
   schedule:
-    # Monatlich am 6. um 04:00 UTC. Die Emittenten veröffentlichen die
-    # Monatsend-Holdings meist in den ersten Tagen des Folgemonats.
+    # Wöchentlich: nur Emittenten-Daten, kein justETF-Fallback.
+    - cron: "0 4 * * 0"
+    # Monatlich am 6.: vollständiger Lauf inklusive justETF-Fallback.
     - cron: "0 4 6 * *"
   workflow_dispatch:
     inputs:
-      refresh_all:
-        description: "Alle ETFs neu abrufen (sonst nur fehlende/n.a.)"
+      full_refresh:
+        description: "Vollständiger Lauf inklusive justETF-Fallback"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
@@ -37,10 +38,15 @@ jobs:
 
       - name: CSV und JSON aktualisieren
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.refresh_all }}" = "false" ]; then
-            python tools/update_laender.py
-          else
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.full_refresh }}" = "true" ]; then
+            echo "Modus: vollständig (manuell)"
             python tools/update_laender.py --refresh
+          elif [ "${{ github.event.schedule }}" = "0 4 6 * *" ]; then
+            echo "Modus: vollständig (monatlich)"
+            python tools/update_laender.py --refresh
+          else
+            echo "Modus: Emittenten (wöchentlich)"
+            python tools/update_laender.py --refresh --issuer-only --no-justetf
           fi
 
       - name: Änderungen committen
@@ -52,5 +58,5 @@ jobs:
             echo "Keine Änderungen."
             exit 0
           fi
-          git commit -m "Länderaufteilung aktualisieren ($(date -u +%Y-%m))"
+          git commit -m "Länderaufteilung aktualisieren ($(date -u +%Y-%m-%d))"
           git push

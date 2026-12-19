@@ -11,11 +11,16 @@
   `Laender_Status` (`ok`, `keine_holdings`, `abruf_fehler`) sowie
   `Anzahl_Positionen`, `Top10_Holdings`, `Sektoren`, `Waehrungen`.
 
-Aktualisierung: GitHub Action `.github/workflows/update-laender.yml` läuft
-monatlich am 6. um 04:00 UTC (Monatsend-Holdings sind dann bei den Emittenten
-veröffentlicht) oder manuell per „Run workflow“. Das Skript
-`tools/update_laender.py --refresh` ruft die Holdings aller ETFs neu ab,
-schreibt die CSV und erzeugt die JSON. Fehlgeschlagene Abrufe behalten die
+Aktualisierung: GitHub Action `.github/workflows/update-laender.yml`.
+
+- Wöchentlich (sonntags 04:00 UTC): Emittenten-Daten neu abrufen, ohne
+  justETF-Fallback (`--refresh --issuer-only --no-justetf`).
+- Monatlich (6., 04:00 UTC): vollständiger Lauf inklusive justETF-Fallback
+  (`--refresh`).
+
+Manuell per „Run workflow“; ohne Häkchen bei „Vollständiger Lauf“ wird der
+wöchentliche Modus verwendet. Das Skript schreibt die CSV und erzeugt beide
+JSON-Dateien. Fehlgeschlagene Abrufe behalten die
 bisherigen Werte; ohne bisherige Werte wird `n/a` gesetzt.
 
 Für ETFs, die `ucits-etf-issuer-holdings` nicht abdeckt oder die der Emittent

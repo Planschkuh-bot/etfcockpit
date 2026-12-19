@@ -89,6 +89,10 @@ def parse_args():
     p.add_argument("--no-fetch", action="store_true", help="nur CSV/JSON neu schreiben")
     p.add_argument("--details-only", action="store_true",
                    help="nur Emittenten-ETFs ohne Detaildaten abrufen")
+    p.add_argument("--no-justetf", action="store_true",
+                   help="justETF-Fallback deaktivieren")
+    p.add_argument("--issuer-only", action="store_true",
+                   help="nur ETFs mit Emittenten-Daten aktualisieren")
     p.add_argument("--details",
                    default=os.path.join(root, "data", "fund_details.json"))
     return p.parse_args()
@@ -193,7 +197,7 @@ def fetch_justetf(isin):
     }
 
 
-def fetch(row):
+def fetch(row, allow_justetf=True):
     isin = row["ISIN"].strip().upper()
     name = row.get("Name", "")
     reason = no_holdings_reason(name)
@@ -224,6 +228,8 @@ def fetch(row):
             "Waehrungen": format_pairs(fund.weights_by("currency")),
         }
     except Exception:
+        if not allow_justetf:
+            raise
         return fetch_justetf(isin)
 
 
@@ -246,10 +252,18 @@ def needs_update(row, refresh, match=""):
     return not has_data(row) or row.get("Laender_Status") == "abruf_fehler"
 
 
-def update_rows(rows, workers, refresh, limit, match="", details_only=False):
+def update_rows(rows, workers, refresh, limit, match="", details_only=False,
+                issuer_only=False, allow_justetf=True):
     if details_only:
         todo = [r for r in rows if r.get("Laender_Quelle") == "Emittent"
                 and not r.get("Top10_Holdings")]
+    elif issuer_only:
+        todo = [r for r in rows
+                if r.get("Laender_Quelle") == "Emittent"
+                or (not has_data(r)
+                    and r.get("Laender_Quelle") != "justETF"
+                    and r.get("Laender_Status") != "keine_holdings")]
+        todo = [r for r in todo if needs_update(r, refresh, match)]
     else:
         todo = [r for r in rows if needs_update(r, refresh, match)]
     if limit:
@@ -270,7 +284,7 @@ def update_rows(rows, workers, refresh, limit, match="", details_only=False):
                     row = next(queue)
                 except StopIteration:
                     break
-                pending[pool.submit(fetch, row)] = row
+                pending[pool.submit(fetch, row, allow_justetf)] = row
             if not pending:
                 break
             time.sleep(0.2)
@@ -408,7 +422,7 @@ def main():
     print(f"{len(rows)} Zeilen aus {args.csv}", file=sys.stderr)
     if not args.no_fetch:
         update_rows(rows, args.workers, args.refresh, args.limit, args.match,
-                    args.details_only)
+                    args.details_only, args.issuer_only, not args.no_justetf)
     for row in rows:
         if has_data(row):
             if not row.get("Laender_Status"):
