@@ -7208,8 +7208,9 @@ function regSectorRows(){
 const REG_NAME_STOP=new Set(['and','inc','incorporated','corp','corporation','co','company','ltd','limited','plc','llc','sa','se','ag','nv','bv','oyj','ab','asa','the','holdings','holding','group','class','pre','npv']);
 const REG_NAME_ALIAS={'ge aerospace':'general electric','exxon mobil':'exxonmobil'};
 function regNormHolding(n){const s=String(n||'').toLowerCase().replace(/&/g,' and ').replace(/\b(?:class|cl)\.?\s+[a-z]\b/g,' ').replace(/\bnon[\s-]*voting\b/g,' ').replace(/\bpref(?:erred)?\b/g,' ').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();const k=s.split(' ').filter(w=>w&&w.length>1&&!REG_NAME_STOP.has(w)).join(' ')||s;return REG_NAME_ALIAS[k]||k}
+function regNamePick(a,b){const up=x=>!!x&&x===x.toUpperCase()&&/[A-Za-z]/.test(x);if(!a)return b||'';if(!b)return a;if(up(a)!==up(b))return up(a)?b:a;return String(b).length>String(a).length?b:a}
 function regTopRows(n){
- let cov=0,m={};for(const s of REGSRC){const x=compIsin(s.i),D=x&&COMP.details[x];if(!D)continue;const list=(n<=10&&D.top10)||D.top100||D.top10;if(!list||!list.length)continue;cov+=s.v;for(const h of list.slice(0,n)){const w=+h.weight;if(!(w>0))continue;const k=regNormHolding(h.name)||String(h.name||'').toLowerCase();const o=m[k]||(m[k]={name:h.name,v:0,val:0});o.v+=w;o.val+=w/100*s.v;if(String(h.name||'').length>String(o.name||'').length)o.name=h.name}}
+ let cov=0,m={};for(const s of REGSRC){const x=compIsin(s.i),D=x&&COMP.details[x];if(!D)continue;const list=(n<=10&&D.top10)||D.top100||D.top10;if(!list||!list.length)continue;cov+=s.v;for(const h of list.slice(0,n)){const w=+h.weight;if(!(w>0))continue;const k=regNormHolding(h.name)||String(h.name||'').toLowerCase();const o=m[k]||(m[k]={name:h.name,v:0,val:0});o.v+=w;o.val+=w/100*s.v;o.name=regNamePick(o.name,h.name)}}
  const rows=Object.keys(m).map(k=>({n:m[k].name,v:cov?m[k].val/cov*100:0,val:m[k].val})).sort((a,b)=>b.val-a.val).slice(0,n);
  return{cov,rows}}
 const REG_SEC_NAMES={'Information Technology':'Informationstechnik','Financials':'Finanzen','Industrials':'Industrie','Health Care':'Gesundheit','Consumer Discretionary':'Zykl. Konsum','Communication':'Kommunikation','Consumer Staples':'Basiskonsum','Energy':'Energie','Materials':'Materialien','Utilities':'Versorger','Real Estate':'Immobilien','Cash and/or Derivatives':'Bargeld/Derivate','Other':'Sonstige'};
@@ -7409,9 +7410,9 @@ function regCmpFlatDraw(){
   const tr=regTopRows(REG_TOPN),P={},E={};
   for(const r of tr.rows){const k=regNormHolding(r.n)||String(r.n||'').toLowerCase();(P[k]||(P[k]={name:r.n,v:0})).v=r.v}
   const list=((REG_TOPN<=10&&D.top10)||D.top100||D.top10||[]).slice(0,REG_TOPN);
-  for(const x of list){const w=+x.weight;if(!(w>0))continue;const k=regNormHolding(x.name)||String(x.name||'').toLowerCase();const o=E[k]||(E[k]={name:x.name,v:0});o.v+=w;if(String(x.name||'').length>String(o.name||'').length)o.name=x.name}
+  for(const x of list){const w=+x.weight;if(!(w>0))continue;const k=regNormHolding(x.name)||String(x.name||'').toLowerCase();const o=E[k]||(E[k]={name:x.name,v:0});o.v+=w;o.name=regNamePick(o.name,x.name)}
   for(const k in P){pv[k]=P[k].v;LAB[k]=P[k].name}
-  for(const k in E){ev[k]=E[k].v;if(!LAB[k])LAB[k]=E[k].name}
+  for(const k in E){ev[k]=E[k].v;LAB[k]=regNamePick(LAB[k],E[k].name)}
  }
  const isTop=label==='Position',keys=isTop?Object.keys(pv).sort((a,b)=>(pv[b]||0)-(pv[a]||0)):[...new Set([...Object.keys(pv),...Object.keys(ev)])].sort((a,b)=>Math.max(ev[b]||0,pv[b]||0)-Math.max(ev[a]||0,pv[a]||0));
  const erank={};Object.keys(ev).sort((a,b)=>ev[b]-ev[a]).forEach((k,i)=>erank[k]=i+1);
