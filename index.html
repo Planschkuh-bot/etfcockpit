@@ -6923,11 +6923,30 @@ async function xlsxParse(buf){try{
  for(let k=0;k<H0.length;k++){if(!/datum|date|tag|zeit|time/i.test(String(H0[k])))continue;const px=vv.slice(1,12).filter(r=>r[k]!=='');const isNum=px.length>2&&px.every(r=>/^\d+$/.test(r[k]));if(!isNum)continue;for(const r of vv.slice(1))if(/^\d+$/.test(r[k]))r[k]=s2i(+r[k])}
  return vv.map(r=>{while(r.length<mx)r.push('');return r.join(';')}).join('\n')
  }catch(err){console.error('xlsxParse',err);throw err}}
-function ppXmlNum(el){const n=el?parseFloat(String(el.textContent).replace(',','.').replace(/\s/g,'')):NaN;return Number.isFinite(n)?n:0}
+function ppXmlResolve(el,ref){
+ let n=el;if(!n||!ref)return null;
+ for(const p of String(ref).split('/')){
+  if(!p||p==='.')continue;
+  if(p==='..'){n=n.parentNode;if(!n)return null;continue}
+  const m=/^([^\[\]]+)(?:\[(\d+)\])?$/.exec(p);if(!m)return null;
+  const name=m[1],idx=m[2]?+m[2]:1;let c=0,f=null;
+  for(const ch of (n.children||[])){if(ch.tagName!==name)continue;if(++c===idx){f=ch;break}}
+  if(!f)return null;n=f;
+ }
+ return n}
+function ppXmlVal(el){
+ if(!el)return '';
+ const t=String(el.textContent||'').trim();if(t)return t;
+ const r=el.getAttribute&&el.getAttribute('reference');
+ if(!r||!r.trim())return '';
+ const n=ppXmlResolve(el,r.trim());return n?String(n.textContent||'').trim():''
+}
+function ppXmlNum(el){const v=ppXmlVal(el),n=v?parseFloat(v.replace(',','.').replace(/\s/g,'')):NaN;return Number.isFinite(n)?n:0}
 function ppXmlKid(el,name){const cs=el&&el.children;if(!cs)return null;for(let i=0;i<cs.length;i++)if(cs[i].tagName===name)return cs[i];return null}
 function ppXmlRef(t){
  const s=ppXmlKid(t,'security');if(!s)return '';
- const a=s.getAttribute&&s.getAttribute('reference');if(a&&a.trim())return a.trim();
+ const a=s.getAttribute&&s.getAttribute('reference');
+ if(a&&a.trim()){const n=ppXmlResolve(s,a.trim()),u=n&&n.getElementsByTagName('uuid')[0];if(u)return String(u.textContent).trim()}
  const r=s.getElementsByTagName('reference')[0];return r?String(r.textContent).trim():'';
 }
 function ppXmlInsideTx(t){let p=t.parentNode;while(p&&p.nodeType===1){if(p.tagName&&p.tagName.toLowerCase()==='portfolio-transaction')return true;p=p.parentNode}return false}
@@ -6943,15 +6962,18 @@ function ppXmlToCsv(text){
  const rows=[],sk={div:0,other:0,nosec:0,nodate:0,zero:0},cn=x=>String(+x.toFixed(6));
  const all=[...Array.from(doc.getElementsByTagName('portfolio-transaction')),...Array.from(doc.getElementsByTagName('account-transaction'))];
  for(const t of all){
-  if(t.tagName&&t.tagName.toLowerCase()==='account-transaction'&&ppXmlInsideTx(t))continue;
-  const type=String((ppXmlKid(t,'type')||{textContent:''}).textContent).trim().toUpperCase();
+  if(t.getAttribute&&t.getAttribute('reference'))continue;
+  const isAcc=t.tagName&&t.tagName.toLowerCase()==='account-transaction';
+  if(isAcc&&ppXmlInsideTx(t))continue;
+  const type=ppXmlVal(ppXmlKid(t,'type')).toUpperCase();
+  if(isAcc){if(/DIVIDEND|INTEREST/.test(type))sk.div++;continue}
   let art='';
   if(type==='BUY')art='Kauf';else if(type==='SELL')art='Verkauf';
   else if(/^TRANSFER_IN|DELIVERY_INBOUND|^INBOUND/.test(type))art='Einlieferung';
   else if(/^TRANSFER_OUT|DELIVERY_OUTBOUND|^OUTBOUND/.test(type))art='Auslieferung';
   else if(/DIVIDEND|INTEREST|TAX_|^FEE/.test(type)){sk.div++;continue}
   else{sk.other++;continue}
-  const d=String((ppXmlKid(t,'date')||{textContent:''}).textContent).trim().slice(0,10);
+  const d=ppXmlVal(ppXmlKid(t,'date')).slice(0,10);
   const q=Math.abs(ppXmlNum(ppXmlKid(t,'shares')));
   const amt=Math.abs(ppXmlNum(ppXmlKid(t,'amount')));
   const fees=Math.abs(ppXmlNum(ppXmlKid(t,'fees'))),taxes=Math.abs(ppXmlNum(ppXmlKid(t,'taxes')));
