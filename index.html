@@ -1283,6 +1283,8 @@ table.cimp th:first-child,table.cimp td:first-child{text-align:left}
 .reg-cmp-table th:nth-child(4){width:20%}
 .reg-src-table.reg-cmp-table td:first-child,.reg-src-table.reg-cmp-table th:first-child{white-space:normal;overflow-wrap:anywhere;min-width:0}
 .reg-cmp-table .reg-cmp-total td{font-weight:650;border-top:1px solid var(--line2);border-bottom:0}
+.reg-cmp-table .reg-cmp-rest td{color:var(--mut);border-bottom:0}
+.reg-cmp-rank{font-size:11px;color:var(--mut);font-weight:400}
 .reg-cmp-table .reg-cmp-tog{display:inline-flex;align-items:center;gap:6px;min-height:0;margin:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
 .reg-cmp-table .reg-cmp-tog:hover,.reg-cmp-table .reg-cmp-tog:focus-visible{background:none;color:var(--acc);filter:none}
 .reg-cmp-arrow{display:inline-block;width:11px;color:var(--mut);transition:transform .15s}
@@ -1310,9 +1312,9 @@ table.cimp th:first-child,table.cimp td:first-child{text-align:left}
 .reg-src-main td[data-l]{grid-row:2;text-align:left;white-space:normal;font-size:12px}
 .reg-src-main td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);font-weight:600}
 .reg-cmp-table th,.reg-cmp-table td{padding:8px 4px}
-.reg-cmp-table th:nth-child(1){width:38%}
+.reg-cmp-table th:nth-child(1){width:34%}
 .reg-cmp-table th:nth-child(2){width:16%}
-.reg-cmp-table th:nth-child(3){width:28%}
+.reg-cmp-table th:nth-child(3){width:32%}
 .reg-cmp-table th:nth-child(4){width:18%}
 .reg-cmp-table th{white-space:normal;line-height:1.3}
 .reg-cmp-table td.reg-cmp-reg:first-child,.reg-cmp-table .reg-cmp-land td:first-child,.reg-cmp-table .reg-cmp-tog{overflow-wrap:anywhere;white-space:normal}
@@ -7202,7 +7204,7 @@ function regSectorRows(){
  let cov=0,agg={};for(const s of REGSRC){const x=compIsin(s.i),D=x&&COMP.details[x];if(!D||!D.sectors)continue;cov+=s.v;for(const k in D.sectors){const w=+D.sectors[k];if(w>0)agg[k]=(agg[k]||0)+w*s.v/100}}
  const rows=Object.keys(agg).map(k=>({n:k,v:cov?agg[k]/cov*100:0,val:agg[k]})).sort((a,b)=>b.v-a.v);
  return{cov,rows}}
-const REG_NAME_STOP=new Set(['inc','incorporated','corp','corporation','co','company','ltd','limited','plc','llc','sa','se','ag','nv','bv','oyj','ab','asa','the','holdings','holding','group']);
+const REG_NAME_STOP=new Set(['and','inc','incorporated','corp','corporation','co','company','ltd','limited','plc','llc','sa','se','ag','nv','bv','oyj','ab','asa','the','holdings','holding','group']);
 function regNormHolding(n){const s=String(n||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();return s.split(' ').filter(w=>w&&!REG_NAME_STOP.has(w)).join(' ')||s}
 function regTopRows(n){
  let cov=0,m={};for(const s of REGSRC){const x=compIsin(s.i),D=x&&COMP.details[x];if(!D)continue;const list=(n<=10&&D.top10)||D.top100||D.top10;if(!list||!list.length)continue;cov+=s.v;for(const h of list.slice(0,n)){const w=+h.weight;if(!(w>0))continue;const k=regNormHolding(h.name)||String(h.name||'').toLowerCase();const o=m[k]||(m[k]={name:h.name,v:0,val:0});o.v+=w;o.val+=w/100*s.v;if(String(h.name||'').length>String(o.name||'').length)o.name=h.name}}
@@ -7405,12 +7407,15 @@ function regCmpFlatDraw(){
   const list=((REG_TOPN<=10&&D.top10)||D.top100||D.top10||[]).slice(0,REG_TOPN);
   for(const x of list){const w=+x.weight;if(!(w>0))continue;const k=regNormHolding(x.name)||String(x.name||'').toLowerCase();const o=E[k]||(E[k]={name:x.name,v:0});o.v+=w;if(String(x.name||'').length>String(o.name||'').length)o.name=x.name}
   for(const k in P){pv[k]=P[k].v;LAB[k]=P[k].name}
-  for(const k in E){ev[k]=E[k].v;const nm=E[k].name;if(!LAB[k]||String(nm||'').length>String(LAB[k]).length)LAB[k]=nm}
+  for(const k in E){ev[k]=E[k].v;if(!LAB[k])LAB[k]=E[k].name}
  }
- const keys=[...new Set([...Object.keys(pv),...Object.keys(ev)])].sort((a,b)=>Math.max(ev[b]||0,pv[b]||0)-Math.max(ev[a]||0,pv[a]||0)).slice(0,60);
- const isTop=label==='Position',rkd=String(keys.length).length,rowsHtml=keys.map((k,ri)=>{const p=pv[k]??0,e=ev[k]??0,d=p-e;return `<tr><td>${isTop?`<span class="rn-top" style="--rkd:${rkd}"><span class="rk">${ri+1}</span>${regLogoHtml(LAB[k]||k)}<span class="nm">${escH(LAB[k]||k)}</span></span>`:escH(LAB[k]||k)}</td><td class="num">${regPctCell(p)}</td><td class="num">${regPctCell(e)}</td><td class="num ${d>0.05?'pos':d<-0.05?'neg':''}">${regDiffCell(d)}</td></tr>`}).join('');
+ const isTop=label==='Position',keys=isTop?Object.keys(pv).sort((a,b)=>(pv[b]||0)-(pv[a]||0)):[...new Set([...Object.keys(pv),...Object.keys(ev)])].sort((a,b)=>Math.max(ev[b]||0,pv[b]||0)-Math.max(ev[a]||0,pv[a]||0));
+ const erank={};Object.keys(ev).sort((a,b)=>ev[b]-ev[a]).forEach((k,i)=>erank[k]=i+1);
+ const rkd=String(keys.length).length,rowsHtml=keys.map((k,ri)=>{const p=pv[k]??0,e=ev[k]??0,d=p-e,er=isTop&&e>0&&erank[k]?`<span class="reg-cmp-rank">(${erank[k]})</span> `:'';return `<tr><td>${isTop?`<span class="rn-top" style="--rkd:${rkd}"><span class="rk">${ri+1}</span>${regLogoHtml(LAB[k]||k)}<span class="nm">${escH(LAB[k]||k)}</span></span>`:escH(LAB[k]||k)}</td><td class="num">${regPctCell(p)}</td><td class="num">${er}${regPctCell(e)}</td><td class="num ${d>0.05?'pos':d<-0.05?'neg':''}">${regDiffCell(d)}</td></tr>`}).join('');
  const tp=Object.values(pv).reduce((a,b)=>a+b,0),te=Object.values(ev).reduce((a,b)=>a+b,0);
- body.innerHTML=head+`<table class="reg-src-table reg-cmp-table"><thead><tr><th>${label}</th><th class="num">Portfolio</th><th class="num" title="${escH(cmpShort(c.name))}">${escH(cmpShort(c.name))}</th><th class="num">Differenz</th></tr></thead><tbody>${rowsHtml}<tr class="reg-cmp-total"><td>Summe</td><td class="num">${regPctCell(tp)}</td><td class="num">${regPctCell(te)}</td><td class="num">${regDiffCell(tp-te)}</td></tr></tbody></table>`;
+ let rest='';
+ if(isTop){let rv=0,rn=0;for(const k in ev){if(k in pv)continue;rv+=ev[k];rn++}if(rn)rest=`<tr class="reg-cmp-rest"><td>Nicht im eigenen Top ${REG_TOPN} (${rn} ${rn===1?'Wert':'Werte'})</td><td class="num">–</td><td class="num">${regPctCell(rv)}</td><td class="num">–</td></tr>`}
+ body.innerHTML=head+`<table class="reg-src-table reg-cmp-table"><thead><tr><th>${label}</th><th class="num">Portfolio</th><th class="num" title="${escH(cmpShort(c.name))}">${escH(cmpShort(c.name))}</th><th class="num">Differenz</th></tr></thead><tbody>${rowsHtml}${rest}<tr class="reg-cmp-total"><td>Summe</td><td class="num">${regPctCell(tp)}</td><td class="num">${regPctCell(te)}</td><td class="num">${regDiffCell(tp-te)}</td></tr></tbody></table>`;
  if(isTop)setTimeout(regLogos,0);
 }
 function regVergleich(kind){
