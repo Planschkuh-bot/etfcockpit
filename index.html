@@ -7240,7 +7240,7 @@ let REG_LOGOS={};try{REG_LOGOS=JSON.parse(localStorage.getItem(REG_LOGO_KEY)||'{
 let REG_LOGO_T=0;
 function regLogoQuery(n){return String(n||'').replace(/\b(class\s+[a-z]|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|the|nv|sa|se|ag)\b/gi,' ').replace(/[^a-z0-9 ]+/gi,' ').replace(/\s+/g,' ').trim()}
 function regLogoInit(n){const t=String(n||'').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);return (t[0]?t[0][0]:'?')+(t[1]?t[1][0]:'')}
-function regLogoHtml(name){return `<span class="lg" data-name="${escH(name)}"><i aria-hidden="true">${escH(regLogoInit(name))}</i><img alt="" aria-hidden="true" onerror="this.remove()"></span>`}
+function regLogoHtml(name){const q=regLogoQuery(name).toLowerCase(),dom=REG_LOGOS[q];return `<span class="lg"${dom?' data-lg="1"':''} data-name="${escH(name)}"><i aria-hidden="true">${escH(regLogoInit(name))}</i><img${dom?` class="reg-lgi" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=64"`:''} alt="" aria-hidden="true" onerror="this.remove()"></span>`}
 function regLogoPick(q,list){
  const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim(),nq=norm(q);let best=null,bs=0;
  for(const c of list||[]){if(!c||!c.domain)continue;const cn=norm(c.name);let sc=0;
