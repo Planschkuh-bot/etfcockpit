@@ -37,8 +37,9 @@ except ImportError:
 
 COLUMNS = ["Laender_Anzahl", "Laender_Stand", "Laender_Aufteilung",
            "Laender_Quelle", "Laender_Status", "Anzahl_Positionen",
-           "Top10_Holdings", "Sektoren", "Waehrungen"]
-DETAIL_COLUMNS = ["Anzahl_Positionen", "Top10_Holdings", "Sektoren", "Waehrungen"]
+           "Top10_Holdings", "Top100_Holdings", "Sektoren", "Waehrungen"]
+DETAIL_COLUMNS = ["Anzahl_Positionen", "Top10_Holdings", "Top100_Holdings",
+                  "Sektoren", "Waehrungen"]
 NOT_AVAILABLE = "n/a"
 
 NO_HOLDINGS_RE = re.compile(
@@ -138,8 +139,8 @@ def format_pairs(pairs):
     return "; ".join(f"{name}:{w:.2f}%" for name, w in pairs if w >= 0.005)
 
 
-def format_top(holdings):
-    top = sorted(holdings, key=lambda h: h.weight, reverse=True)[:10]
+def format_top(holdings, limit=10):
+    top = sorted(holdings, key=lambda h: h.weight, reverse=True)[:limit]
     return "; ".join(
         f"{clean_text(h.name or h.ticker or h.isin)}:{float(h.weight):.2f}%"
         for h in top if float(h.weight) > 0
@@ -230,6 +231,7 @@ def fetch(row, allow_justetf=True):
             "Laender_Status": "keine_holdings",
             "Anzahl_Positionen": "",
             "Top10_Holdings": "",
+            "Top100_Holdings": "",
             "Sektoren": "",
             "Waehrungen": "",
         }
@@ -244,6 +246,7 @@ def fetch(row, allow_justetf=True):
             "Laender_Status": "ok",
             "Anzahl_Positionen": str(len(fund.holdings)),
             "Top10_Holdings": format_top(fund.holdings),
+            "Top100_Holdings": format_top(fund.holdings, 100),
             "Sektoren": format_pairs(fund.weights_by("sector")),
             "Waehrungen": format_pairs(fund.weights_by("currency")),
         }
@@ -265,7 +268,7 @@ def needs_update(row, refresh, match=""):
         return False
     if refresh:
         return True
-    if row.get("Laender_Quelle") == "Emittent" and not row.get("Top10_Holdings"):
+    if row.get("Laender_Quelle") == "Emittent" and not row.get("Top100_Holdings"):
         return True
     if row.get("Laender_Status") == "keine_holdings":
         return False
@@ -279,7 +282,7 @@ def update_rows(rows, workers, refresh, limit, match="", details_only=False,
                 and not r.get("Top10_Holdings")]
     elif details_only:
         todo = [r for r in rows if r.get("Laender_Quelle") == "Emittent"
-                and not r.get("Top10_Holdings")]
+                and not r.get("Top100_Holdings")]
     elif issuer_only:
         todo = [r for r in rows
                 if r.get("Laender_Quelle") == "Emittent"
@@ -406,12 +409,14 @@ def build_details(rows):
             count = int(positions) if positions else None
         except ValueError:
             count = None
+        top100 = parse_top(row.get("Top100_Holdings", "") or top)
         funds[isin] = {
             "name": row.get("Name", ""),
             "as_of": row.get("Laender_Stand", ""),
             "source": row.get("Laender_Quelle", ""),
             "positions": count,
-            "top10": parse_top(top),
+            "top10": parse_top(top) if top else top100[:10],
+            "top100": top100,
             "sectors": parse_allocation(row.get("Sektoren", "")),
             "currencies": parse_allocation(row.get("Waehrungen", "")),
         }

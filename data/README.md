@@ -5,14 +5,20 @@
 - `laender.json` – daraus erzeugt, für die App gedacht:
   `{ "generated_at": ..., "count": ..., "funds": { "<ISIN>": { "name": ..., "as_of": ..., "source": ..., "countries": { "<Land>": <Prozent> } } } }`
 - `fund_details.json` – Detaildaten:
-  `positions`, `top10` (`[{name, weight}]`), `sectors`, `currencies`.
+  `positions`, `top10` und `top100` (`[{name, weight}]`), `sectors`, `currencies`.
   Emittenten-ETFs liefern alles; für justETF-ETFs werden Top-10, Sektoren
   (Top-Werte plus „Other“) und die Positionszahl mitgelesen, aber keine
   Währungsaufteilung. justETF begrenzt Abrufe (403 nach ca. 130 Seiten),
   daher füllen sich die justETF-Details über mehrere monatliche Läufe.
 - Zusätzliche Spalten in der CSV: `Laender_Quelle` (`Emittent` / `justETF`),
   `Laender_Status` (`ok`, `keine_holdings`, `abruf_fehler`) sowie
-  `Anzahl_Positionen`, `Top10_Holdings`, `Sektoren`, `Waehrungen`.
+  `Anzahl_Positionen`, `Top10_Holdings`, `Top100_Holdings`, `Sektoren`,
+  `Waehrungen`.
+- `holdings/00.json.gz` … `7f.json.gz` – optional erzeugte vollständige
+  Holdings der Emittenten-ETFs, gehasht auf 128 Shards (kompakte Felder
+  `n`, `i`, `t`, `c`, `s`, `u`, `w`). Erzeugung per
+  `tools/export_full_holdings.py`, im Workflow nur mit Häkchen
+  „Vollständige Holdings als Shards“.
 
 Aktualisierung: GitHub Action `.github/workflows/update-laender.yml`.
 

@@ -12,6 +12,10 @@ on:
         description: "Vollständiger Lauf inklusive justETF-Fallback"
         type: boolean
         default: false
+      full_holdings:
+        description: "Zusätzlich vollständige Holdings als Shards"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -49,11 +53,15 @@ jobs:
             python tools/update_laender.py --refresh --issuer-only --no-justetf
           fi
 
+      - name: Vollständige Holdings exportieren
+        if: github.event_name == 'workflow_dispatch' && inputs.full_holdings
+        run: python tools/export_full_holdings.py --only-missing
+
       - name: Änderungen committen
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/etf_alle.csv data/laender.json data/fund_details.json
+          git add data/etf_alle.csv data/laender.json data/fund_details.json data/holdings
           if git diff --cached --quiet; then
             echo "Keine Änderungen."
             exit 0
