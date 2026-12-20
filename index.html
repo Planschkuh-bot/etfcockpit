@@ -7247,12 +7247,14 @@ function regLogoPick(q,list){
   if(cn===nq)sc=3;else if(cn.startsWith(nq)||nq.startsWith(cn))sc=2;else{const a=new Set(nq.split(' ').filter(Boolean));let k=0;for(const w of cn.split(' '))if(w.length>2&&a.has(w))k++;sc=k?1+k/100:0}
   if(sc>bs){bs=sc;best=c}}
  return bs>=2?best:null}
+const REG_LOGO_DOM={'hon hai precision industry':'foxconn.com','reliance industries':'ril.com','delta electronics':'deltaww.com','bharti airtel':'airtel.in','icici bank':'icicibank.com','hdfc bank':'hdfcbank.com','china construction bank':'ccb.com','industrial commercial bank':'icbc.com.cn','samsung electronics':'samsung.com','sk hynix':'skhynix.com','tencent':'tencent.com','alibaba':'alibabagroup.com','mediatek':'mediatek.com','taiwan semiconductor manufacturing':'tsmc.com','asml':'asml.com','novo nordisk':'novonordisk.com','nestle':'nestle.com','roche':'roche.com','novartis':'novartis.com','astrazeneca':'astrazeneca.com','unilever':'unilever.com','hsbc':'hsbc.com','shell':'shell.com','totalenergies':'totalenergies.com','sony':'sony.com','toyota motor':'global.toyota','sap':'sap.com','siemens':'siemens.com','allianz':'allianz.com','ubs':'ubs.com','bhp':'bhp.com','royal bank of canada':'rbc.com','commonwealth bank of australia':'commbank.com.au','jpmorgan chase':'jpmorganchase.com','eli lilly':'lilly.com','berkshire hathaway':'berkshirehathaway.com','exxonmobil':'exxonmobil.com','procter gamble':'pg.com','coca-cola':'coca-cola.com','merck':'merck.com','abbvie':'abbvie.com','general electric':'geaerospace.com','palantir technologies':'palantir.com','salesforce':'salesforce.com','shopify':'shopify.com','lvmh':'lvmh.com','hermes international':'hermes.com','air liquide':'airliquide.com'};
 async function regLogoFill(el){
  const q=regLogoQuery(el.dataset.name),key=q.toLowerCase();if(!key)return;
- let dom=REG_LOGOS[key];
+ let dom=REG_LOGOS[key]||undefined;
  if(dom===undefined){
   const dm=String(el.dataset.name||'').toLowerCase().match(/\b([a-z0-9-]+\.(?:com|net|org|de|io|xyz))\b/);
-  if(dm){dom=dm[1]}
+  if(REG_LOGO_DOM[key]){dom=REG_LOGO_DOM[key]}
+  else if(dm){dom=dm[1]}
   else{
    const words=q.split(' ').filter(Boolean);
    for(let n=words.length;n>=1&&!dom;n--){
@@ -7262,7 +7264,7 @@ async function regLogoFill(el){
     if(!dom&&n>1)await new Promise(r=>setTimeout(r,40))
    }
   }
-  REG_LOGOS[key]=dom;clearTimeout(REG_LOGO_T);REG_LOGO_T=setTimeout(()=>{try{localStorage.setItem(REG_LOGO_KEY,JSON.stringify(REG_LOGOS))}catch(e){}},1500)
+  REG_LOGOS[key]=dom||'';clearTimeout(REG_LOGO_T);REG_LOGO_T=setTimeout(()=>{try{localStorage.setItem(REG_LOGO_KEY,JSON.stringify(REG_LOGOS))}catch(e){}},1500)
   await new Promise(r=>setTimeout(r,60))
  }
  if(!dom)return;
