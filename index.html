@@ -1281,6 +1281,7 @@ table.cimp th:first-child,table.cimp td:first-child{text-align:left}
 .reg-cmp-table th:nth-child(2){width:18%}
 .reg-cmp-table th:nth-child(3){width:30%;white-space:normal}
 .reg-cmp-table th:nth-child(4){width:20%}
+.reg-src-table.reg-cmp-table td:first-child,.reg-src-table.reg-cmp-table th:first-child{white-space:normal;overflow-wrap:anywhere;min-width:0}
 .reg-cmp-table .reg-cmp-total td{font-weight:650;border-top:1px solid var(--line2);border-bottom:0}
 .reg-cmp-table .reg-cmp-tog{display:inline-flex;align-items:center;gap:6px;min-height:0;margin:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
 .reg-cmp-table .reg-cmp-tog:hover,.reg-cmp-table .reg-cmp-tog:focus-visible{background:none;color:var(--acc);filter:none}
@@ -1300,6 +1301,14 @@ table.cimp th:first-child,table.cimp td:first-child{text-align:left}
 .reg-cmp-sum .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 .reg-cmp-chart .ch{height:min(340px,46vh)}
 @media(max-width:760px){.reg-ov{padding:8px}.reg-ov-body{padding:0 10px 12px}.reg-src-table{font-size:12.5px}
+.reg-src-main,.reg-src-main tbody{display:block;width:100%}
+.reg-src-main thead{display:none}
+.reg-src-main tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:8px;row-gap:6px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.reg-src-main td{display:block;min-width:0;padding:0;border:0;overflow-wrap:anywhere}
+.reg-src-main td:first-child{grid-column:1/4;grid-row:1}
+.reg-src-main td.st{grid-column:4;grid-row:1;justify-self:end}
+.reg-src-main td[data-l]{grid-row:2;text-align:left;white-space:normal;font-size:12px}
+.reg-src-main td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);font-weight:600}
 .reg-cmp-table th,.reg-cmp-table td{padding:8px 4px}
 .reg-cmp-table th:nth-child(1){width:38%}
 .reg-cmp-table th:nth-child(2){width:16%}
@@ -1309,6 +1318,7 @@ table.cimp th:first-child,table.cimp td:first-child{text-align:left}
 .reg-cmp-table td.reg-cmp-reg:first-child,.reg-cmp-table .reg-cmp-land td:first-child,.reg-cmp-table .reg-cmp-tog{overflow-wrap:anywhere;white-space:normal}
 .reg-cmp-land td:first-child{padding-left:16px}
 .reg-cmp-table td.num{white-space:normal}
+.reg-cmp-table td:first-child,.reg-cmp-table th:first-child{overflow-wrap:anywhere;white-space:normal;min-width:0;line-height:1.3}
 }
 .reg-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:start}
 .reg-map{position:relative;min-width:0}
@@ -1384,6 +1394,15 @@ table.cimp th:first-child,table.cimp td:first-child{text-align:left}
 .reg-card .reg-plainrow{grid-template-columns:minmax(0,1.5fr) minmax(30px,.55fr) 66px 96px;min-height:0;cursor:default;border-bottom:1px solid var(--line)}
 .reg-card .reg-plainrow:hover,.reg-card .reg-plainrow:focus-visible{background:none}
 .reg-plainrow .rn{overflow-wrap:anywhere}
+.reg-card .reg-row .rn.rn-top{display:flex;align-items:flex-start;gap:8px;padding-left:0}
+.rn-top .rk{flex:none;min-width:calc(var(--rkd,2)*1ch + 2px);text-align:right;color:var(--mut);font-weight:500;font-variant-numeric:tabular-nums}
+.rn-top .lg{margin-right:0;margin-top:0;vertical-align:baseline}
+.rn-top .nm{min-width:0;flex:1 1 auto}
+.reg-cmp-table .rn-top{display:flex;align-items:flex-start;gap:8px}
+.reg-cmp-table .lg{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;overflow:hidden;background:var(--tint);color:var(--mut);font-size:9px;font-weight:700;line-height:1;flex:none}
+.reg-cmp-table .lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;display:none}
+.reg-cmp-table .lg img.reg-lgi{display:block}
+.reg-ranked .reg-etfs .reg-etf .rn{padding-left:calc(var(--rkd,2)*1ch + 2px + 8px + 18px + 8px)}
 @media(max-width:900px){.reg-lower{grid-template-columns:1fr}}
 @media(max-width:760px){
 .reg-lower>.card{padding:16px 14px}
@@ -7243,18 +7262,19 @@ async function regLogoFill(el){
 }
 let REG_LOGO_RUN=false;
 function regLogos(){
- if(REG_LOGO_RUN)return;const els=[...document.querySelectorAll('#regLower .lg[data-name]:not([data-lg])')];if(!els.length)return;
+ if(REG_LOGO_RUN)return;const els=[...document.querySelectorAll('#regLower .lg[data-name]:not([data-lg]),#regCmpOv .lg[data-name]:not([data-lg])')];if(!els.length)return;
  REG_LOGO_RUN=true;els.forEach(e=>e.dataset.lg='1');
- (async()=>{for(const e of els){try{await regLogoFill(e)}catch(_){}}REG_LOGO_RUN=false})()
+ (async()=>{for(const e of els){try{await regLogoFill(e)}catch(_){}}REG_LOGO_RUN=false;regLogos()})()
 }
 function regSimpleList(rows,valMax,empty,footer){
  if(!rows.length)return `<div class="reg-empty mut">${empty}</div>`;
- return `<div class="reg-list reg-plain" tabindex="0">${rows.map(r=>{const inner=`<span class="rn">${r.logo?regLogoHtml(r.label):''}${escH(r.label)}${r.onclick?`<span class="mut" style="margin-left:6px" aria-hidden="true">${r.open?'⌄':'›'}</span>`:''}</span><span class="reg-bar"><b style="width:${(r.v/valMax*100).toFixed(1)}%;background:${r.c||'var(--acc2)'}"></b></span><span class="rv">${regPct(r.v)}</span><span class="rv rv-eur mut">${eur0(r.val)}</span>`;return (r.onclick?`<button type="button" class="reg-row reg-plainrow" aria-expanded="${!!r.open}" data-k="${escH(r.k||'')}" onclick="${r.onclick}">${inner}</button>`:`<div class="reg-row reg-plainrow">${inner}</div>`)+(r.after||'')}).join('')}${footer||''}</div>`}
+ const ranked=rows.some(r=>r.rank),rkd=String(Math.max(...rows.map(r=>r.rank||0))).length;
+ return `<div class="reg-list reg-plain${ranked?' reg-ranked':''}"${ranked?` style="--rkd:${rkd}"`:''} tabindex="0">${rows.map(r=>{const chev=r.onclick?`<span class="mut" style="margin-left:6px" aria-hidden="true">${r.open?'⌄':'›'}</span>`:'';const inner=`${r.rank?`<span class="rn rn-top"><span class="rk" aria-label="Platz ${r.rank}">${r.rank}</span>${r.logo?regLogoHtml(r.label):''}<span class="nm">${escH(r.label)}${chev}</span></span>`:`<span class="rn">${r.logo?regLogoHtml(r.label):''}${escH(r.label)}${chev}</span>`}<span class="reg-bar"><b style="width:${(r.v/valMax*100).toFixed(1)}%;background:${r.c||'var(--acc2)'}"></b></span><span class="rv">${regPct(r.v)}</span><span class="rv rv-eur mut">${eur0(r.val)}</span>`;return (r.onclick?`<button type="button" class="reg-row reg-plainrow" aria-expanded="${!!r.open}" data-k="${escH(r.k||'')}" onclick="${r.onclick}">${inner}</button>`:`<div class="reg-row reg-plainrow">${inner}</div>`)+(r.after||'')}).join('')}${footer||''}</div>`}
 function regLowerInner(){setTimeout(regLogos,0);
  const sec=regSectorRows(),srows=sec.rows.map(r=>{const op=SECOPEN===r.n;return {k:r.n,label:REG_SEC_NAMES[r.n]||r.n||'Unbekannt',v:r.v,val:r.val,c:'var(--hi)',open:op,onclick:'regSecTog(this.dataset.k)',after:op?regEtfBreak(regSectorEtfRows(r.n),'var(--hi)','plain'):''}}),smax=srows.length?srows[0].v:1;
  const top=regTopRows(REG_TOPN),tmax=top.rows.length?top.rows[0].v:1;
  return `<div class="card reg-card"><div class="card-h"><h2>Sektoren${regI('Verteilung der gewählten Positionen nach Sektoren der Fonds, gewichtet mit ihrem aktuellen Wert. Grundlage sind die Sektorangaben der ETFs aus den geladenen Fondsdaten. Positionen ohne Sektordaten fehlen; die Prozentwerte beziehen sich auf den abgedeckten Teil des Depots.')}</h2><span class="reg-srcbtn-wrap"><button type="button" class="g reg-srcbtn" onclick="regVergleich('sec')" aria-haspopup="dialog" title="Sektorverteilung mit einem Vergleichs-ETF vergleichen">Vergleich</button></span><span class="reg-meta">${sec.cov?f(sec.cov/REGTOT()*100,0)+' % des Depotwerts':''}</span></div>${regSimpleList(srows,smax,'Für die gewählten Positionen liegen keine Sektordaten vor.',srows.length?`<div class="reg-row reg-plainrow reg-sumrow"><span class="rn">Summe</span><span class="reg-bar"><b style="width:100%;background:var(--hi)"></b></span><span class="rv">${regPct(100)}</span><span class="rv rv-eur mut">${eur0(sec.cov)}</span></div>`:'')}</div>`+
- `<div class="card reg-card"><div class="card-h"><h2>Top Positionen${regI('Größte Einzelpositionen der Fonds, gewichtet mit dem aktuellen Wert der gehaltenen Positionen. Ein Titel, der in mehreren ETFs enthalten ist, wird zusammengefasst. Die Prozentwerte beziehen sich auf den abgedeckten Teil des Depots.')}</h2><span class="reg-srcbtn-wrap"><button type="button" class="g reg-srcbtn" onclick="regVergleich('top')" aria-haspopup="dialog" title="Top-Positionen mit einem Vergleichs-ETF vergleichen">Vergleich</button></span><div class="rng" role="group" aria-label="Anzahl der Top-Positionen">${[10,25,50,100].map(n=>`<button type="button" class="${REG_TOPN===n?'on':''}" aria-pressed="${REG_TOPN===n}" onclick="regTopSet(${n})">Top ${n}</button>`).join('')}</div></div>${regSimpleList(top.rows.map(r=>{const k=regNormHolding(r.n)||String(r.n||'').toLowerCase(),op=TOPOPEN===k;return {k,label:r.n,v:r.v,val:r.val,logo:true,open:op,onclick:'regTopTog(this.dataset.k)',after:op?regEtfBreak(regTopEtfRows(k),'var(--purple,#B07CF0)','plain'):''}}),tmax,'Für die gewählten Positionen liegen keine Holdings vor.',(()=>{if(!top.rows.length)return '';const sv=top.rows.reduce((a,r)=>a+r.v,0),sval=top.rows.reduce((a,r)=>a+r.val,0),rv=Math.max(0,100-sv),rval=Math.max(0,top.cov-sval);return `<div class="reg-row reg-plainrow reg-sumrow"><span class="rn">Summe Top ${top.rows.length}</span><span class="reg-bar"><b style="width:${(Math.min(100,sv/(sv+rv||1)*100)).toFixed(1)}%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(sv)}</span><span class="rv rv-eur mut">${eur0(sval)}</span></div><div class="reg-row reg-plainrow reg-restrow"><span class="rn">Rest</span><span class="reg-bar"><b style="width:${(Math.min(100,rv/(sv+rv||1)*100)).toFixed(1)}%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(rv)}</span><span class="rv rv-eur mut">${eur0(rval)}</span></div><div class="reg-row reg-plainrow reg-totalrow"><span class="rn">Gesamt</span><span class="reg-bar"><b style="width:100%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(sv+rv)}</span><span class="rv rv-eur">${eur0(sval+rval)}</span></div>`})())}</div>`}
+ `<div class="card reg-card"><div class="card-h"><h2>Top Positionen${regI('Größte Einzelpositionen der Fonds, gewichtet mit dem aktuellen Wert der gehaltenen Positionen. Ein Titel, der in mehreren ETFs enthalten ist, wird zusammengefasst. Die Prozentwerte beziehen sich auf den abgedeckten Teil des Depots.')}</h2><span class="reg-srcbtn-wrap"><button type="button" class="g reg-srcbtn" onclick="regVergleich('top')" aria-haspopup="dialog" title="Top-Positionen mit einem Vergleichs-ETF vergleichen">Vergleich</button></span><div class="rng" role="group" aria-label="Anzahl der Top-Positionen">${[10,25,50,100].map(n=>`<button type="button" class="${REG_TOPN===n?'on':''}" aria-pressed="${REG_TOPN===n}" onclick="regTopSet(${n})">Top ${n}</button>`).join('')}</div></div>${regSimpleList(top.rows.map((r,ri)=>{const k=regNormHolding(r.n)||String(r.n||'').toLowerCase(),op=TOPOPEN===k;return {k,label:r.n,rank:ri+1,v:r.v,val:r.val,logo:true,open:op,onclick:'regTopTog(this.dataset.k)',after:op?regEtfBreak(regTopEtfRows(k),'var(--purple,#B07CF0)','plain'):''}}),tmax,'Für die gewählten Positionen liegen keine Holdings vor.',(()=>{if(!top.rows.length)return '';const sv=top.rows.reduce((a,r)=>a+r.v,0),sval=top.rows.reduce((a,r)=>a+r.val,0),rv=Math.max(0,100-sv),rval=Math.max(0,top.cov-sval);return `<div class="reg-row reg-plainrow reg-sumrow"><span class="rn">Summe Top ${top.rows.length}</span><span class="reg-bar"><b style="width:${(Math.min(100,sv/(sv+rv||1)*100)).toFixed(1)}%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(sv)}</span><span class="rv rv-eur mut">${eur0(sval)}</span></div><div class="reg-row reg-plainrow reg-restrow"><span class="rn">Rest</span><span class="reg-bar"><b style="width:${(Math.min(100,rv/(sv+rv||1)*100)).toFixed(1)}%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(rv)}</span><span class="rv rv-eur mut">${eur0(rval)}</span></div><div class="reg-row reg-plainrow reg-totalrow"><span class="rn">Gesamt</span><span class="reg-bar"><b style="width:100%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(sv+rv)}</span><span class="rv rv-eur">${eur0(sval+rval)}</span></div>`})())}</div>`}
 function REGTOT(){return REGLAST?REGLAST.tot:0}
 function regLowerRefresh(){const l=document.getElementById('regLower');if(!l)return;const st=[...l.querySelectorAll('.reg-list')].map(n=>n.scrollTop);l.innerHTML=regLowerInner();l.querySelectorAll('.reg-list').forEach((n,i)=>{if(st[i])n.scrollTop=st[i]})}
 function regTopSet(n){REG_TOPN=n;S.regTopN=n;save();regLowerRefresh()}
@@ -7284,7 +7304,7 @@ function regSrcRows(map){
   const stock=!L&&!Dt&&isin&&ptype(s.i)==='aktie';
   const land=L&&L.countries?Object.keys(L.countries).filter(k=>+L.countries[k]>0).length:stock?1:R.land;
   const pos=(R.pos>0?R.pos:0)||(Dt&&Dt.positions)||null,st=R.status||(L&&L.countries?'ok':stock?'ok':'');
-  return `<tr><td><b>${escH(dispName(s.i))}</b><span class="isin">${escH(isin||'ohne ISIN')}</span></td><td class="num">${land>0?land:'–'}</td><td class="num">${pos>0?f(pos,0):'–'}</td><td class="num">${regFmtStand(R.stand||(L&&L.as_of)||(Dt&&Dt.as_of))}</td><td>${escH(R.quelle||(L&&L.source)||(Dt&&Dt.source)||(stock?'ISIN':'–'))}</td><td>${regStatusHtml(st)}</td></tr>`}).join('')}
+  return `<tr><td><b>${escH(dispName(s.i))}</b><span class="isin">${escH(isin||'ohne ISIN')}</span></td><td class="num" data-l="Länder">${land>0?land:'–'}</td><td class="num" data-l="Positionen">${pos>0?f(pos,0):'–'}</td><td class="num" data-l="Datenstand">${regFmtStand(R.stand||(L&&L.as_of)||(Dt&&Dt.as_of))}</td><td data-l="Datenquelle">${escH(R.quelle||(L&&L.source)||(Dt&&Dt.source)||(stock?'ISIN':'–'))}</td><td class="st">${regStatusHtml(st)}</td></tr>`}).join('')}
 function regQuelleClose(){const o=document.getElementById('regSrcOv');if(o)o.remove();document.removeEventListener('keydown',regQuelleKey)}
 function regQuelleKey(e){if(e.key==='Escape')regQuelleClose()}
 function regQuelle(){
@@ -7294,7 +7314,7 @@ function regQuelle(){
  o.addEventListener('click',e=>{if(e.target===o)regQuelleClose()});
  document.body.appendChild(o);document.addEventListener('keydown',regQuelleKey);
  const body=document.getElementById('regSrcBody');
- regSrcLoad().then(map=>{body.innerHTML=`<table class="reg-src-table"><thead><tr><th>Wertpapier</th><th class="num">Länder</th><th class="num">Positionen</th><th class="num">Datenstand</th><th>Datenquelle</th><th>Status</th></tr></thead><tbody>${regSrcRows(map)}</tbody></table>`}).catch(e=>{body.innerHTML=`<div class="reg-src-empty">Die Quelldaten konnten nicht geladen werden (${escH(e&&e.message||'Fehler')}). Die Angaben stammen aus den bereits geladenen Fondsdaten.</div><table class="reg-src-table"><thead><tr><th>Wertpapier</th><th class="num">Länder</th><th class="num">Positionen</th><th class="num">Datenstand</th><th>Datenquelle</th><th>Status</th></tr></thead><tbody>${regSrcRows({})}</tbody></table>`})}
+ regSrcLoad().then(map=>{body.innerHTML=`<table class="reg-src-table reg-src-main"><thead><tr><th>Wertpapier</th><th class="num">Länder</th><th class="num">Positionen</th><th class="num">Datenstand</th><th>Datenquelle</th><th>Status</th></tr></thead><tbody>${regSrcRows(map)}</tbody></table>`}).catch(e=>{body.innerHTML=`<div class="reg-src-empty">Die Quelldaten konnten nicht geladen werden (${escH(e&&e.message||'Fehler')}). Die Angaben stammen aus den bereits geladenen Fondsdaten.</div><table class="reg-src-table reg-src-main"><thead><tr><th>Wertpapier</th><th class="num">Länder</th><th class="num">Positionen</th><th class="num">Datenstand</th><th>Datenquelle</th><th>Status</th></tr></thead><tbody>${regSrcRows({})}</tbody></table>`})}
 var REGCMP={reg:null,sec:null,top:null},REG_CMP_KIND='reg',REG_CMP_TRY={};
 const REG_CMP_LIST=['IE00B4L5Y983','IE00BKM4GZ66','IE00BF4RFH31','IE00BK5BQT80','IE00B3YLTY66','IE000CVUM3N6','DEMO-LU1781541252','IE00BGHQ0G80'];
 const REG_CMP=REG_CMP_LIST.map(x=>{const key=x.replace(/^DEMO-/,''),r=dbMaps.a.get(key)||dbMaps.w.get(key)||dbFind(key);return r?{i:r[0],tk:r[2],name:r[4]}:null}).filter(Boolean);
@@ -7388,9 +7408,10 @@ function regCmpFlatDraw(){
   for(const k in E){ev[k]=E[k].v;const nm=E[k].name;if(!LAB[k]||String(nm||'').length>String(LAB[k]).length)LAB[k]=nm}
  }
  const keys=[...new Set([...Object.keys(pv),...Object.keys(ev)])].sort((a,b)=>Math.max(ev[b]||0,pv[b]||0)-Math.max(ev[a]||0,pv[a]||0)).slice(0,60);
- const rowsHtml=keys.map(k=>{const p=pv[k]??0,e=ev[k]??0,d=p-e;return `<tr><td>${escH(LAB[k]||k)}</td><td class="num">${regPctCell(p)}</td><td class="num">${regPctCell(e)}</td><td class="num ${d>0.05?'pos':d<-0.05?'neg':''}">${regDiffCell(d)}</td></tr>`}).join('');
+ const isTop=label==='Position',rkd=String(keys.length).length,rowsHtml=keys.map((k,ri)=>{const p=pv[k]??0,e=ev[k]??0,d=p-e;return `<tr><td>${isTop?`<span class="rn-top" style="--rkd:${rkd}"><span class="rk">${ri+1}</span>${regLogoHtml(LAB[k]||k)}<span class="nm">${escH(LAB[k]||k)}</span></span>`:escH(LAB[k]||k)}</td><td class="num">${regPctCell(p)}</td><td class="num">${regPctCell(e)}</td><td class="num ${d>0.05?'pos':d<-0.05?'neg':''}">${regDiffCell(d)}</td></tr>`}).join('');
  const tp=Object.values(pv).reduce((a,b)=>a+b,0),te=Object.values(ev).reduce((a,b)=>a+b,0);
  body.innerHTML=head+`<table class="reg-src-table reg-cmp-table"><thead><tr><th>${label}</th><th class="num">Portfolio</th><th class="num" title="${escH(cmpShort(c.name))}">${escH(cmpShort(c.name))}</th><th class="num">Differenz</th></tr></thead><tbody>${rowsHtml}<tr class="reg-cmp-total"><td>Summe</td><td class="num">${regPctCell(tp)}</td><td class="num">${regPctCell(te)}</td><td class="num">${regDiffCell(tp-te)}</td></tr></tbody></table>`;
+ if(isTop)setTimeout(regLogos,0);
 }
 function regVergleich(kind){
  REG_CMP_KIND=kind==='sec'||kind==='top'?kind:'reg';
