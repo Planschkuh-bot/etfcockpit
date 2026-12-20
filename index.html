@@ -5088,6 +5088,7 @@ XS2651539681|A3G68A|UGHG.DE|0.75|UBS European Physical Carbon ETC
 IE00064N5UY4|DBX0Y6|XEZG.DE|0.09|Xtrackers Eurozone Government Bond 1-10 UCITS ETF 1C
 IE000LRDPD24|DBX0YR|G0BC.DE|0.08|Xtrackers Global Corporate Bond UCITS ETF 1C
 IE000DT6MI20|DBX0YW|XHW0.DE|0.18|Xtrackers Global High Yield Corporate Bond UCITS ETF 1C
+DE000A0M80G4|A0M80G|0P0000M5E1.F|1.46|UniESG Aktien Global
 </script>
 <script id="worldsvg" type="text/plain">
 <path class="country" data-country="Fiji" data-iso="FJ" d="M1000.0,363.5 1000.0,365.0 996.5,366.3 996.1,365.2 1000.0,363.5ZM994.8,367.7 995.5,367.2 996.4,368.1 996.0,369.5 994.3,369.9 992.7,369.6 992.5,368.3 993.5,367.3 994.8,367.7ZM0.6,363.4 0.0,365.0 0.0,363.5 0.6,363.4Z"/>
@@ -7114,7 +7115,7 @@ const COMP_URL={
  d:['https://raw.githubusercontent.com/Planschkuh-bot/etfcockpit/main/data/fund_details.json','https://cdn.jsdelivr.net/gh/Planschkuh-bot/etfcockpit@main/data/fund_details.json']};
 const COMP_KEY='cockpit-comp',COMP_TTL=12*36e5,COMP_RETRY=6e4,COMP_ISIN=/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 let _compT=0,_compBusy=false,_compAgain=false,_compCacheRead=false;
-function compIsin(i){const k=String(i||'').trim().toUpperCase().replace(/^DEMO-/,'');if(COMP_ISIN.test(k))return k;let r=null;try{r=dbFind(k,E[i]&&(E[i].name0||E[i].name))}catch(e){}const x=r&&String(r[0]||'').toUpperCase();return x&&COMP_ISIN.test(x)?x:''}
+function compIsin(i){const k=String(i||'').trim().toUpperCase().replace(/^DEMO-/,'');if(COMP_ISIN.test(k))return k;const nm=E[i]&&(E[i].name0||E[i].name),tk=(S.t&&S.t[i])||'',yn=(S.ym&&S.ym[i]&&S.ym[i].n)||'';let r=null;try{r=dbFind(k,nm)||(tk&&dbFind(tk,nm))||(yn&&dbFind('',yn))}catch(e){}const x=r&&String(r[0]||'').toUpperCase();return x&&COMP_ISIN.test(x)?x:''}
 function compRelevant(){const o=new Set();for(const i in E){try{if(ptype(i)!=='fonds'||!(held(i)>1e-9))continue;const x=compIsin(i);if(x)o.add(x)}catch(e){}}return [...o].sort()}
 const compOf=i=>{const x=compIsin(i);return x?{isin:x,laender:COMP.laender[x]||null,detail:COMP.details[x]||null}:null};
 function compReadCache(){if(_compCacheRead)return;_compCacheRead=true;try{const c=JSON.parse(localStorage.getItem(COMP_KEY)||'null');if(!c||c.v!==1)return;for(const k of ['l','d']){const e=c[k],m=COMP.meta[k];if(!e||typeof e.funds!=='object'||!e.funds||!Array.isArray(e.tried))continue;COMP[k==='l'?'laender':'details']=e.funds;m.ts=+e.ts||0;m.gen=e.gen||'';m.tried=e.tried.filter(x=>typeof x==='string')}}catch(e){}}
