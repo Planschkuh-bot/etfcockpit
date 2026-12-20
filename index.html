@@ -7448,7 +7448,7 @@ window.addEventListener('comp-ready',regRefresh);
  let hk=null,hs=null;
  const at=e=>e.target&&e.target.closest?e.target.closest('.regmap path.country'):null;
  const hl=(svg,k)=>{if(hs&&!hs.isConnected){hs=null;hk=null}if(hs===svg&&hk===k)return;if(hs)hs.querySelectorAll('.hl').forEach(n=>n.classList.remove('hl'));hs=svg;hk=k;if(svg&&k)svg.querySelectorAll('path[data-k="'+k+'"]').forEach(n=>n.classList.add('hl'))};
- const show=(p,x,y)=>{const svg=p.ownerSVGElement,world=svg.classList.contains('rw');let t;
+ const show=(p,x,y)=>{const svg=p.ownerSVGElement,world=svg.classList.contains('rw');let t;svg.querySelectorAll('path.hlm').forEach(n=>n.classList.remove('hlm'));
   if(world){const g=REGLAST&&REGLAST.groups.find(q=>q.key===p.dataset.k);if(!g||p.dataset.k==='sonstige'){hl(null,null);tip.hidden=true;return}hl(svg,p.dataset.k);regRowHl('region',p.dataset.k);t=REG_INFO[g.key].label+' · '+regPct(g.sum)+' · '+eur0(g.sum/100*REGLAST.cov)}
   else{const v=+p.dataset.v;if(S.regCur){const iso=p.dataset.i||'',cur=REG_EUR_ISO.has(iso)?'EUR':(REG_CCY_BY_ISO[iso]||''),rr=cur&&REGLAST&&REGLAST.rows?REGLAST.rows.find(x=>x.n===cur):null;if(!rr){tip.hidden=true;return}
   if(svg._ccy!==cur){svg._ccy=cur;svg.querySelectorAll('path.country.hl').forEach(n=>n.classList.remove('hl'));svg.querySelectorAll('path.country[data-i]').forEach(n=>{const i2=n.getAttribute('data-i')||'',c2=REG_EUR_ISO.has(i2)?'EUR':(REG_CCY_BY_ISO[i2]||'');if(c2===cur)n.classList.add('hl')})}
