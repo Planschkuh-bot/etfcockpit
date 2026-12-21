@@ -1,0 +1,52 @@
+<client>
+  <version>70</version>
+  <baseCurrency>EUR</baseCurrency>
+  <securities>
+    <security>
+      <uuid>test-security</uuid>
+      <name>Testfonds</name>
+      <isin>DE0000000001</isin>
+    </security>
+  </securities>
+  <portfolios>
+    <portfolio>
+      <transactions>
+        <portfolio-transaction>
+          <date>2025-01-02T00:00</date>
+          <amount>250000</amount>
+          <security reference="../../../../../securities/security"/>
+          <shares>1709870000</shares>
+          <type>DELIVERY_INBOUND</type>
+        </portfolio-transaction>
+        <portfolio-transaction>
+          <date>2025-01-03T00:00</date>
+          <amount>2</amount>
+          <security reference="../../../../../securities/security"/>
+          <shares>12345</shares>
+          <type>BUY</type>
+        </portfolio-transaction>
+        <portfolio-transaction>
+          <date>2025-01-04T00:00</date>
+          <amount>0</amount>
+          <security reference="../../../../../securities/security"/>
+          <crossEntry class="portfolio-transfer">
+            <transactionTo>
+              <date>2025-01-04T00:00</date>
+              <amount>0</amount>
+              <security reference="../../../../../../../securities/security"/>
+              <shares>12345</shares>
+              <type>TRANSFER_IN</type>
+            </transactionTo>
+          </crossEntry>
+          <shares>12345</shares>
+          <type>TRANSFER_OUT</type>
+        </portfolio-transaction>
+      </transactions>
+    </portfolio>
+    <portfolio>
+      <transactions>
+        <portfolio-transaction reference="../../../portfolio/transactions/portfolio-transaction[3]/crossEntry/transactionTo"/>
+      </transactions>
+    </portfolio>
+  </portfolios>
+</client>
