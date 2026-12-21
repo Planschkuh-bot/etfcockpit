@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<client>
+  <securities>
+    <security>
+      <uuid>22222222-2222-2222-2222-222222222222</uuid>
+      <name>Test ETF USD (Acc)</name>
+      <isin>IE000716YHJ7</isin>
+      <tickerSymbol>FWIA.DE</tickerSymbol>
+    </security>
+  </securities>
+  <portfolio-transactions>
+    <portfolio-transaction>
+      <uuid>aaaaaaaa-0000-0000-0000-000000000002</uuid>
+      <type>BUY</type>
+      <date>2025-01-02T00:00</date>
+      <shares>1709800000</shares>
+      <amount>99999000000</amount>
+      <fees>100000000</fees>
+      <taxes>0</taxes>
+      <security reference="../../../securities/security"/>
+    </portfolio-transaction>
+  </portfolio-transactions>
+</client>

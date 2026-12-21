@@ -38,6 +38,16 @@ blockt, liest das Skript die Länderaufteilung aus der justETF-Profilseite
 kleine Positionen als „Other“ zusammen und nennt kein Holdings-Datum, daher
 bleibt `Laender_Stand` dort leer.
 
+Liefert ein Emittent zwar Holdings, aber keine Länder- oder Sektorangaben
+(Invesco), werden die fehlenden Teile aus justETF ergänzt; Top-Positionen,
+Positionszahl und Währungen bleiben vom Emittenten. Solche Zeilen haben den
+Status `unvollstaendig`, solange Länder oder Sektoren fehlen, und werden im
+nächsten Lauf erneut versucht. Leere oder unbestimmte Schlüssel (``,
+`Unbekannt`, `unknown`, `n/a`) werden nicht als Land bzw. Sektor gespeichert;
+sie gelten wie fehlende Daten. Die Warteschlange eines Laufs beginnt mit den
+ETFs ohne echte Länderdaten, damit sie nicht hinter dem justETF-Limit
+zurückbleiben.
+
 Krypto-/Rohstoff-ETCs, Leveraged/Inverse-Produkte und ähnliche Vehikel ohne
 Länderaufteilung werden anhand des Namens erkannt und als `keine_holdings`
 geführt; transiente Abrufprobleme als `abruf_fehler` und im nächsten Lauf

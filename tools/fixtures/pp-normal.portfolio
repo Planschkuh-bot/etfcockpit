@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<client>
+  <securities>
+    <security>
+      <uuid>11111111-1111-1111-1111-111111111111</uuid>
+      <name>Test ETF USD (Acc)</name>
+      <isin>IE00B5BMR087</isin>
+      <tickerSymbol>SXR8.DE</tickerSymbol>
+    </security>
+  </securities>
+  <portfolio-transactions>
+    <portfolio-transaction>
+      <uuid>aaaaaaaa-0000-0000-0000-000000000001</uuid>
+      <type>BUY</type>
+      <date>2025-01-02T00:00</date>
+      <shares>17.098</shares>
+      <amount>999.99</amount>
+      <fees>1.00</fees>
+      <taxes>0</taxes>
+      <security reference="../../../securities/security"/>
+    </portfolio-transaction>
+  </portfolio-transactions>
+</client>

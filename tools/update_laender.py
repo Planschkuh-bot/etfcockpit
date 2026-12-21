@@ -41,6 +41,7 @@ COLUMNS = ["Laender_Anzahl", "Laender_Stand", "Laender_Aufteilung",
 DETAIL_COLUMNS = ["Anzahl_Positionen", "Top10_Holdings", "Top100_Holdings",
                   "Sektoren", "Waehrungen"]
 NOT_AVAILABLE = "n/a"
+PLACEHOLDER_NAMES = {"", "unbekannt", "unknown", "n/a", "na", "-", "–"}
 
 NO_HOLDINGS_RE = re.compile(
     r"\b(bitcoin|ethereum|ether|crypto|ripple|xrp|solana|cardano|polkadot|"
@@ -133,10 +134,26 @@ def clean_text(value):
     return re.sub(r"[;\r\n]+", " ", str(value or "")).strip()
 
 
+def real_weights(pairs):
+    """Gewichte ohne leere oder unbestimmte Schlüssel (Invesco liefert keine Länder)."""
+    out = []
+    for name, weight in pairs:
+        label = str(name or "").strip()
+        try:
+            value = float(weight)
+        except (TypeError, ValueError):
+            continue
+        if not label or label.lower() in PLACEHOLDER_NAMES or not value > 0:
+            continue
+        out.append((label, value))
+    return out
+
+
 def format_pairs(pairs):
-    pairs = sorted(((clean_text(name), float(w)) for name, w in pairs),
+    pairs = sorted(((clean_text(name), float(w)) for name, w in pairs
+                    if clean_text(name) and float(w) >= 0.005),
                    key=lambda x: -x[1])
-    return "; ".join(f"{name}:{w:.2f}%" for name, w in pairs if w >= 0.005)
+    return "; ".join(f"{name}:{w:.2f}%" for name, w in pairs)
 
 
 def format_top(holdings, limit=10):
@@ -148,7 +165,7 @@ def format_top(holdings, limit=10):
 
 
 def format_countries(weights):
-    return format_pairs([(country_name(code), float(w)) for code, w in weights])
+    return format_pairs([(country_name(code), float(w)) for code, w in real_weights(weights)])
 
 
 def no_holdings_reason(name):
@@ -237,28 +254,56 @@ def fetch(row, allow_justetf=True):
         }
     try:
         fund = get_holdings(isin)
-        weights = list(fund.weights_by("country"))
-        return {
-            "Laender_Anzahl": str(len(weights)),
-            "Laender_Stand": fund.as_of or "",
-            "Laender_Aufteilung": format_countries(weights),
-            "Laender_Quelle": "Emittent",
-            "Laender_Status": "ok",
-            "Anzahl_Positionen": str(len(fund.holdings)),
-            "Top10_Holdings": format_top(fund.holdings),
-            "Top100_Holdings": format_top(fund.holdings, 100),
-            "Sektoren": format_pairs(fund.weights_by("sector")),
-            "Waehrungen": format_pairs(fund.weights_by("currency")),
-        }
     except Exception:
         if not allow_justetf:
             raise
         return fetch_justetf(isin)
 
+    countries = real_weights(fund.weights_by("country"))
+    sectors = real_weights(fund.weights_by("sector"))
+    fallback = None
+    if not countries or not sectors:
+        if allow_justetf:
+            try:
+                fallback = fetch_justetf(isin)
+            except Exception:
+                fallback = None
+        if not countries and not fallback:
+            raise ValueError("Emittent ohne Länderaufteilung")
+
+    data = {
+        "Laender_Anzahl": str(len(countries)),
+        "Laender_Stand": fund.as_of or "",
+        "Laender_Aufteilung": format_countries(countries),
+        "Laender_Quelle": "Emittent",
+        "Laender_Status": "ok",
+        "Anzahl_Positionen": str(len(fund.holdings)),
+        "Top10_Holdings": format_top(fund.holdings),
+        "Top100_Holdings": format_top(fund.holdings, 100),
+        "Sektoren": format_pairs(sectors),
+        "Waehrungen": format_pairs(fund.weights_by("currency")),
+    }
+    if fallback:
+        if not countries:
+            data["Laender_Anzahl"] = fallback["Laender_Anzahl"]
+            data["Laender_Aufteilung"] = fallback["Laender_Aufteilung"]
+            data["Laender_Quelle"] = "justETF"
+            data["Laender_Stand"] = ""
+        if not sectors:
+            data["Sektoren"] = fallback["Sektoren"]
+        for key in ("Top10_Holdings", "Top100_Holdings", "Anzahl_Positionen"):
+            if not data[key]:
+                data[key] = fallback[key]
+    if not data["Laender_Aufteilung"] or not data["Sektoren"]:
+        data["Laender_Status"] = "unvollstaendig"
+    return data
+
 
 def has_data(row):
     value = row.get("Laender_Aufteilung", "")
-    return bool(value) and value != NOT_AVAILABLE
+    if not value or value == NOT_AVAILABLE:
+        return False
+    return bool(parse_allocation(value))
 
 
 def needs_update(row, refresh, match=""):
@@ -272,6 +317,8 @@ def needs_update(row, refresh, match=""):
         return True
     if row.get("Laender_Status") == "keine_holdings":
         return False
+    if row.get("Laender_Status") == "unvollstaendig":
+        return True
     return not has_data(row) or row.get("Laender_Status") == "abruf_fehler"
 
 
@@ -292,6 +339,7 @@ def update_rows(rows, workers, refresh, limit, match="", details_only=False,
         todo = [r for r in todo if needs_update(r, refresh, match)]
     else:
         todo = [r for r in rows if needs_update(r, refresh, match)]
+    todo.sort(key=has_data)
     if limit:
         todo = todo[:limit]
     if not todo:
@@ -355,10 +403,15 @@ def parse_allocation(value):
         if not part:
             continue
         name, pct = part.rsplit(":", 1)
+        name = name.strip()
+        if not name or name.lower() in PLACEHOLDER_NAMES:
+            continue
         try:
-            countries[name] = round(float(pct.rstrip("%")), 4)
+            weight = round(float(pct.rstrip("%")), 4)
         except ValueError:
             continue
+        if weight > 0:
+            countries[name] = weight
     return countries
 
 
@@ -458,7 +511,11 @@ def main():
                 row["Laender_Status"] = "ok"
             if not row.get("Laender_Quelle"):
                 row["Laender_Quelle"] = "Emittent"
-        elif not row.get("Laender_Status"):
+            continue
+        row["Laender_Anzahl"] = ""
+        row["Laender_Stand"] = ""
+        row["Laender_Aufteilung"] = NOT_AVAILABLE
+        if row.get("Laender_Status") not in ("keine_holdings", "unvollstaendig"):
             reason = no_holdings_reason(row.get("Name", ""))
             row["Laender_Status"] = "keine_holdings" if reason else "abruf_fehler"
     write_csv(args.csv, fields, rows)
