@@ -11,9 +11,7 @@ Top-Positionen). Läuft vollständig im Browser, die Daten bleiben lokal.
   automatischen Abruf und keine zentrale Datensammlung im Repository.
 - Optional: „Prompt kopieren“ im Overlay „Zusammensetzung nachtragen“ erzeugt
   eine Wertpapierliste samt Anweisung und JSON-Format für eine KI; die Antwort
-  wird dort über „JSON einlesen“ übernommen. Alternativ fragt
-  `tools/fondsdaten.py` die Holdings lokal beim Emittenten ab und schreibt
-  dieselbe JSON-Struktur.
+  wird dort über „JSON einlesen“ übernommen.
 
 ## Lizenz
 
