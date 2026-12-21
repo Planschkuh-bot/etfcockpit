@@ -1,0 +1,3 @@
+ucits-etf-issuer-holdings==0.1.3
+pycountry==26.2.16
+httpx==0.29.0
