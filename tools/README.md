@@ -19,7 +19,8 @@
   nichts in ein Repository. Alternativ erzeugt man denselben JSON-Inhalt ohne
   Programm: Im Overlay „Prompt kopieren“ drücken, den Prompt bei einer KI
   einfügen und deren Antwort (Text oder JSON-Datei, Top 100 inklusive) über
-  „JSON einlesen“ übernehmen.
+  „JSON einlesen“ übernehmen. Der Prompt nennt die Quellen-Reihenfolge
+  (Emittent, Index-Factsheet, Aggregatoren) und fragt Quelle samt URL ab.
 
 - `check_pp_scale.js` – prüft die Skalierung ganzzahliger Portfolio-Performance-
   Werte (10⁸) in `index.html`.
