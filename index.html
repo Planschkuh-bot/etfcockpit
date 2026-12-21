@@ -6727,7 +6727,7 @@ function simLink(){
 let PEND=null,SALE_D='',ROWEDIT=null;
 const todayISO=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
 const csvHdr=()=>{const txt=(S.csv||'').replace(/^\uFEFF/,'').trimEnd();return{txt,H:txt?txt.split(/\r?\n/)[0].split(';'):['Symbol','Name','Kaufpreis','Stueckzahl','Kaufdatum','Art']}};
-const csvRowS=(isin,name,pr,q,dd,kind)=>{const {H}=csvHdr(),row=H.map(()=>''),put=(n,v)=>{const k=H.indexOf(n);if(k>=0)row[k]=v},c=x=>String(+(+x).toFixed(6)).replace('.',',');put('Symbol',isin);put('Name',name.replace(/;/g,','));if(pr>0)put('Kaufpreis',c(pr));put('Stueckzahl',c(q));put('Kaufdatum',dd);put('Art',TYPS[kind]||'Kauf');return row.join(';')};
+const csvRowS=(isin,name,pr,q,dd,kind)=>{const {H}=csvHdr(),row=H.map(()=>''),put=(n,v)=>{const k=H.indexOf(n);if(k>=0)row[k]=v},c=x=>String(+(+x).toFixed(8)).replace('.',',');put('Symbol',isin);put('Name',name.replace(/;/g,','));if(pr>0)put('Kaufpreis',c(pr));put('Stueckzahl',c(q));put('Kaufdatum',dd);put('Art',TYPS[kind]||'Kauf');return row.join(';')};
 function saleBtn(T,sum,ok){if(depVirt())return '';PEND=T.it.length?{items:T.it,er:T.er,tax:sum}:null;const on=!!(ok&&PEND);
  return `<span class="sale"><label class="sd">Verkaufsdatum<input type="date" aria-label="Verkaufsdatum" value="${SALE_D||todayISO()}" onchange="SALE_D=this.value"></label><button type="button" onclick="sellExec()"${on?'':' disabled aria-disabled="true" title="Die Anteile müssen zusammen 100 % ergeben und der Bestand muss reichen."'}>Verkauf buchen</button>${I('Bucht die geplanten Verkäufe zum aktuellen Kurs als Verkaufstransaktionen ins Depotbuch (FIFO, wie in der Berechnung). Danach erscheinen sie unter „Gebuchte Verkäufe“ und lassen sich dort rückgängig machen.')}</span>`}
 async function sellExec(){if(depVirt()){toast('Verkäufe lassen sich nur in einem einzelnen Depot buchen. Bitte oben ein Depot wählen.');return}const Q=PEND;if(!Q||!Q.items.length){toast('Nichts zu verkaufen.');return}
@@ -6824,7 +6824,8 @@ function imSuggest(H,R){const cand=[];
    if(s>=2)cand.push([s,F.k,j])}});
  const M={};IMF.forEach(F=>M[F.k]=-1);const usedC=new Set();
  for(const [s,k,j] of cand.sort((a,b)=>b[0]-a[0]))if(M[k]<0&&!usedC.has(j)){M[k]=j;usedC.add(j)}return M}
-function imConvert(R,M){const g=(r,k)=>M[k]>=0?String(r[M[k]]??'').trim():'',out=[],sk={id:0,dat:0,typ:0,num:0,ign:0},cn=x=>String(+x.toFixed(6)).replace('.',',');
+const imDecimal=x=>String(+x.toFixed(8)).replace('.',',');
+function imConvert(R,M){const g=(r,k)=>M[k]>=0?String(r[M[k]]??'').trim():'',out=[],sk={id:0,dat:0,typ:0,num:0,ign:0};
  for(const r of R){const raw=g(r,'id'),nm=g(r,'name'),tRaw=M.type>=0?imType(g(r,'type')):null;
   if(tRaw==='ignore'){sk.ign++;continue}
   if(!raw){sk.id++;continue}
@@ -6838,11 +6839,11 @@ function imConvert(R,M){const g=(r,k)=>M[k]>=0?String(r[M[k]]??'').trim():'',out
   const tk=g(r,'tick').replace(/\s/g,''),tfR=imNum(g(r,'tfs')),tyT=g(r,'ptyp').toLowerCase();let tf=null,ty=null;if(Number.isFinite(tfR)){const v=Math.round(tfR>0&&tfR<=1?tfR*100:tfR);if([0,15,30,60,80].includes(v))tf=v}
   if(tyT)ty=/krypto|crypto|coin/.test(tyT)?'krypto':/fond|fund|etf/.test(tyT)?'fonds':/etc|gold|rohstoff|commodit/.test(tyT)?'etc':/aktie|stock|equity|share/.test(tyT)?'aktie':null;
   const db=dbFind(raw,nm||raw),isin=db?db[0]:raw.toUpperCase(),name=nm||(db?db[4]:raw);
-  out.push({isin,name,p,q,d,art,tk,tf,ty,line:[isin,name.replace(/;/g,','),p>0?cn(p):'',cn(q),d,art].join(';')})}
+  out.push({isin,name,p,q,d,art,tk,tf,ty,line:[isin,name.replace(/;/g,','),p>0?imDecimal(p):'',imDecimal(q),d,art].join(';')})}
  return{out,sk,csv:'Symbol;Name;Kaufpreis;Stueckzahl;Kaufdatum;Art\n'+out.map(o=>o.line).join('\n')}}
 /*IM-END*/
 function csvMap(H,row){const o={};H.forEach((h,j)=>o[h]=(row[j]??'').trim());return o}
-const txKey=o=>{const rn=(v,n)=>Number.isFinite(v)?(Math.round(v*10**n)/10**n).toFixed(n):'';return [String(o.Symbol||'').toUpperCase(),isoD(o.Kaufdatum),tKind(o.Art)||'',rn(Math.abs(csvN(o.Stueckzahl)),6),rn(csvN(o.Kaufpreis),4),rn(csvN(o.Kurswert),2)].join('|')};
+const txKey=o=>{const rn=(v,n)=>Number.isFinite(v)?(Math.round(v*10**n)/10**n).toFixed(n):'';return [String(o.Symbol||'').toUpperCase(),isoD(o.Kaufdatum),tKind(o.Art)||'',rn(Math.abs(csvN(o.Stueckzahl)),8),rn(csvN(o.Kaufpreis),4),rn(csvN(o.Kurswert),2)].join('|')};
 function mergeTxCsv(base,add){
  const bl=(base||'').replace(/^\uFEFF/,'').trim(),al=(add||'').replace(/^\uFEFF/,'').trim();
  if(!al)return{csv:bl,added:0,dup:0};
@@ -6878,8 +6879,8 @@ function imOpen(text,paste){const rows=csvParse(text);let hdrOk=true;if(paste&&r
  function imPick(res){
   const uniq=[],seen={};for(const o of res.out)if(!seen[o.isin]){seen[o.isin]=1;uniq.push(o)}
   uniq.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
-  const cn=x=>String(+x.toFixed(6)).replace('.',','),spl=()=>{const m={};el.querySelectorAll('.iml .spl').forEach(w=>{const t=w.querySelector('.sr').value.trim().match(/^(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)$/);if(!t)return;const a=+t[1].replace(',','.'),b=+t[2].replace(',','.');if(a>0&&b>0&&a!==b)m[w.dataset.v]={r:b/a,d:w.querySelector('.sd').value}});return m},
-   applySplit=(o,m)=>{const x=m[o.isin];if(!x||(x.d&&!(o.d<x.d)))return o;const q=o.q*x.r,p=o.p>0?o.p/x.r:o.p;return{...o,q,p,line:[o.isin,o.name.replace(/;/g,','),p>0?cn(p):'',cn(q),o.d,o.art].join(';')}};
+  const spl=()=>{const m={};el.querySelectorAll('.iml .spl').forEach(w=>{const t=w.querySelector('.sr').value.trim().match(/^(\d+(?:[.,]\d+)?)\s*[:\/]\s*(\d+(?:[.,]\d+)?)$/);if(!t)return;const a=+t[1].replace(',','.'),b=+t[2].replace(',','.');if(a>0&&b>0&&a!==b)m[w.dataset.v]={r:b/a,d:w.querySelector('.sd').value}});return m},
+   applySplit=(o,m)=>{const x=m[o.isin];if(!x||(x.d&&!(o.d<x.d)))return o;const q=o.q*x.r,p=o.p>0?o.p/x.r:o.p;return{...o,q,p,line:[o.isin,o.name.replace(/;/g,','),p>0?imDecimal(p):'',imDecimal(q),o.d,o.art].join(';')}};
   const row=(o,all)=>`<label${all?' class="al"':''}><input type="checkbox" data-v="${o?o.isin:''}" ${all?'data-all':''} checked><span>${all?'Alle':imEsc(o.name)}</span><span class="cnt">${all?uniq.length+' ETFs':imEsc(o.isin)}</span></label>${all?'':`<div class="spl" data-v="${imEsc(o.isin)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;padding:0 14px 10px 44px"><span class="mut">Split alt:neu</span><input class="sr" value="1:1" size="5" aria-label="Anteilssplit alt:neu" style="width:64px;height:26px;min-height:0;padding:2px 6px;font-size:12px"><span class="mut">für Buchungen vor</span><input class="sd" type="date" aria-label="Splitdatum" style="height:28px;min-height:0;min-width:140px;width:auto;padding:2px 6px;font-size:12px"></div>`}`;
   el.innerHTML=`<div class="imbox" role="dialog" aria-label="ETFs auswählen"><h2>ETFs auswählen</h2><div class="mut">Wähle aus, welche der erkannten ETFs aus der Datei übernommen werden sollen. Standardmäßig sind alle ausgewählt, mit „Alle“ lassen sich alle gleichzeitig an- oder abwählen. Bei einem Aktiensplit trägst du das Verhältnis (alt:neu, z. B. 1:24) und das Datum des Splits ein; nur Buchungen davor werden umgerechnet. Sind Stückzahl und Kurs in deiner Datei schon splitbereinigt, bleibt es bei 1:1.</div><div class="iml">${row(null,1)}${uniq.map(o=>row(o,0)).join('')}</div><div class="mut" id="imp"></div><div id="imnew"></div><div class="row"><button type="button" class="g" id="imback">Zurück</button><button type="button" id="imgo">Importieren</button></div></div>`;
   const boxes=[...el.querySelectorAll('.iml input[type=checkbox]')],all=boxes[0],its=boxes.slice(1),
@@ -6931,6 +6932,8 @@ async function xlsxParse(buf){try{
  }catch(err){console.error('xlsxParse',err);throw err}}
 function ppXmlResolve(el,ref){
  let n=el;if(!n||!ref)return null;
+ // Portfolio Performance referenziert XML-Elemente per numerischer ID oder relativem Pfad.
+ if(/^\d+$/.test(ref)){const d=el.ownerDocument,n=d&&((d.querySelector&&d.querySelector('[id="'+ref+'"]'))||(d.getElementById&&d.getElementById(ref)));return n||null}
  for(const p of String(ref).split('/')){
   if(!p||p==='.')continue;
   if(p==='..'){n=n.parentNode;if(!n)return null;continue}
@@ -6956,7 +6959,7 @@ function ppXmlRef(t){
  const r=s.getElementsByTagName('reference')[0];return r?String(r.textContent).trim():'';
 }
 function ppXmlInsideTx(t){let p=t.parentNode;while(p&&p.nodeType===1){if(p.tagName&&p.tagName.toLowerCase()==='portfolio-transaction')return true;p=p.parentNode}return false}
-/* Skala der Zahlenwerte: Portfolio Performance schreibt Beträge und Stückzahlen als Ganzzahl mit acht Nachkommastellen (17,098 -> 1709870000). */
+/* Kompatibilität mit vereinfachten Exporten ohne PP-Dateistruktur. */
 function ppXmlScale(q,amt,intQ){
  const ok=p=>p>=1e-4&&p<=1e6;
  if(!(q>0))return{q:1,amt:1};
@@ -6969,17 +6972,25 @@ function ppXmlScale(q,amt,intQ){
 function ppXmlToCsv(text){
  let doc;try{doc=new DOMParser().parseFromString(text,'text/xml')}catch(e){return null}
  if(!doc||doc.getElementsByTagName('parsererror').length)return null;
- const secs=new Map();
+ const client=ppXmlKid(doc,'client');
+ // In PP-Dateien gilt die Skala für das ganze Depot, auch für kleinste Bruchstücke.
+ const nativePP=client&&(ppXmlKid(client,'version')||ppXmlKid(client,'portfolios'));
+ const secs=new Map(),seen=new Set();
  for(const s of Array.from(doc.getElementsByTagName('security'))){
   const u=s.getElementsByTagName('uuid')[0],uid=u?String(u.textContent).trim():'';if(!uid)continue;
   const g=n=>{const e=s.getElementsByTagName(n)[0];return e?String(e.textContent).trim():''};
   secs.set(uid,{name:g('name'),isin:g('isin').toUpperCase(),wkn:g('wkn').toUpperCase(),ticker:g('tickerSymbol')});
  }
- const rows=[],sk={div:0,other:0,nosec:0,nodate:0,zero:0},cn=x=>String(+x.toFixed(6));
+ const rows=[],sk={div:0,other:0,nosec:0,nodate:0,zero:0},cn=x=>String(+x.toFixed(8));
  const all=[...Array.from(doc.getElementsByTagName('portfolio-transaction')),...Array.from(doc.getElementsByTagName('account-transaction'))];
- for(const t of all){
-  if(t.getAttribute&&t.getAttribute('reference'))continue;
-  const isAcc=t.tagName&&t.tagName.toLowerCase()==='account-transaction';
+ for(const entry of all){
+  const isAcc=entry.tagName==='account-transaction';
+  // Gegenbuchungen können direkt im crossEntry stehen und im Depot nur referenziert sein.
+  const path=entry.getAttribute('reference');
+  if(isAcc&&path)continue;
+  const t=path?ppXmlResolve(entry,path):entry;
+  if(!t||seen.has(t))continue;
+  seen.add(t);
   if(isAcc&&ppXmlInsideTx(t))continue;
   const type=ppXmlVal(ppXmlKid(t,'type')).toUpperCase();
   if(isAcc){if(/DIVIDEND|INTEREST/.test(type))sk.div++;continue}
@@ -6992,7 +7003,8 @@ function ppXmlToCsv(text){
   const d=ppXmlVal(ppXmlKid(t,'date')).slice(0,10);
   const shEl=ppXmlKid(t,'shares'),amEl=ppXmlKid(t,'amount');
   const q0=Math.abs(ppXmlNum(shEl)),amt0=Math.abs(ppXmlNum(amEl));
-  const sc=ppXmlScale(q0,amt0,/^\s*\d{7,}\s*$/.test(ppXmlVal(shEl)));
+  const shTxt=ppXmlVal(shEl),amTxt=ppXmlVal(amEl),intTxt=v=>!v||/^-?\d+$/.test(v.trim());
+  const sc=nativePP&&intTxt(shTxt)&&intTxt(amTxt)?{q:1e8,amt:100}:ppXmlScale(q0,amt0,/^\s*\d{7,}\s*$/.test(shTxt));
   const q=q0/sc.q,amt=amt0/sc.amt;
   const fees=Math.abs(ppXmlNum(ppXmlKid(t,'fees')))/sc.amt,taxes=Math.abs(ppXmlNum(ppXmlKid(t,'taxes')))/sc.amt;
   const ref=ppXmlRef(t),s=secs.get(ref);
