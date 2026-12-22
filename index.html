@@ -7652,6 +7652,20 @@ const nachHas={
  s:o=>regHasSectors(o),
  t:o=>!!(o&&((o.top10&&o.top10.length)||(o.top100&&o.top100.length)))};
 const nachCm=()=>S.cm||(S.cm={});
+/* Nachgetragene Angaben gelten für beide Acc-/Dist-Varianten. Die Daten werden unter der
+   ISIN gespeichert, für die sie erfasst wurden; die Zwillinge erhalten eine Kopie mit
+   Verweis (.d), damit sie auch ohne die virtuelle Vererbung sofort gefüllt sind. */
+const nachTwinSource=x=>{const cm=nachCm(),e=cm[x];return e&&e.d&&cm[e.d]?e.d:x};
+function nachTwinMirror(src){const cm=nachCm(),e=cm[src];if(!e)return;
+ for(const x of (nachTwinMap().get(src)||[])){const t=cm[x]||(cm[x]={});
+  if((t.l||t.s||t.t)&&!t.d)continue;
+  t.d=src;if(e.n)t.n=e.n;
+  for(const k of ['l','s','t']){if(e[k])t[k]=JSON.parse(JSON.stringify(e[k]));else delete t[k]}
+  if(!t.l&&!t.s&&!t.t&&!t.n)delete cm[x]}
+}
+function nachTwinDrop(src){const cm=nachCm();delete cm[src];
+ for(const x of (nachTwinMap().get(src)||[])){const t=cm[x];if(t&&t.d===src)delete cm[x]}
+}
 const nachToday=()=>new Date().toISOString().slice(0,10);
 const nachFmt=v=>String(+(+v).toFixed(2)).replace('.',',');
 function nachNum(s){s=String(s==null?'':s).replace(/[\s%\u00a0]/g,'');if(!s)return null;if(s.includes(',')&&s.includes('.'))s=s.replace(/\./g,'').replace(',','.');else if(s.includes(','))s=s.replace(',','.');const v=parseFloat(s);return Number.isFinite(v)?v:null}
@@ -7741,11 +7755,12 @@ function compManualApply(){try{
  for(const tg of ['laender','details']){const T=COMP[tg];for(const x of Object.keys(T)){const v=T[x];if(v&&v.manual){if(v._base)T[x]=v._base;else delete T[x]}}}
  const cm=S.cm||{};
  for(const x in cm){const m=cm[x];if(!m)continue;
-  if(m.l&&m.l.c){const b=COMP.laender[x];COMP.laender[x]=Object.assign({},b?null:{as_of:'',source:'manuell'},b||{},{countries:compCtyMap(m.l.c),manual:{l:true},_base:b||null,source:'manuell',manualSrc:m.src||null,as_of:m.l.ts||(b&&b.as_of)||''})}
-  const b=COMP.details[x],add={},fl={};
-  if(m.s&&m.s.c){add.sectors=m.s.c;fl.s=true}
-  if(m.t&&m.t.c&&m.t.c.length){add.top10=m.t.c.slice(0,10);add.top100=m.t.c;fl.t=true}
-  if(fl.s||fl.t)COMP.details[x]=Object.assign({},b?null:{as_of:'',source:'manuell'},b||{},add,{manual:fl,_base:b||null,source:'manuell',manualSrc:m.src||null,as_of:(m.s&&m.s.ts)||(m.t&&m.t.ts)||(b&&b.as_of)||''})}
+  if(m.l&&m.l.c){const b=COMP.laender[x];COMP.laender[x]=Object.assign({},b?null:{as_of:'',source:'manuell'},b||{},{countries:compCtyMap(m.l.c),manual:{l:true},_base:b||null,source:'manuell',manualSrc:m.src||null,as_of:m.l.ts||(b&&b.as_of)||'',twin:m.d?{l:m.d}:undefined})}
+  const b=COMP.details[x],add={},fl={},tw={};
+  if(m.s&&m.s.c){add.sectors=m.s.c;fl.s=true;if(m.d)tw.s=m.d}
+  if(m.t&&m.t.c&&m.t.c.length){add.top10=m.t.c.slice(0,10);add.top100=m.t.c;fl.t=true;if(m.d)tw.t=m.d}
+  if(fl.s||fl.t)COMP.details[x]=Object.assign({},b?null:{as_of:'',source:'manuell'},b||{},add,{manual:fl,_base:b||null,source:'manuell',manualSrc:m.src||null,as_of:(m.s&&m.s.ts)||(m.t&&m.t.ts)||(b&&b.as_of)||'',twin:fl.s||fl.t?tw:undefined});
+  if(!m.d){if(COMP.laender[x])delete COMP.laender[x].twin;if(COMP.details[x])delete COMP.details[x].twin}}
  nachTwinApply()
 }catch(e){console.warn('Nachträge:',e)}}
 /* --- Auswertung der Lücken --- */
@@ -8028,12 +8043,13 @@ function nachPrevRender(){const el=document.getElementById('nachPrev');if(!el)re
 function nachClear(){NACH.an=null;NACH.jsonTxt='';const ta=document.getElementById('nachJsonTa');if(ta)ta.value='';nachSt('paste','',true);nachPrevRender()}
 function nachApply(){const A=NACH.an;if(!A||!A.funds)return;const good=A.funds.filter(x=>!x.bad);if(!good.length)return;
  NACH.undo=JSON.stringify(S.cm||{});const cm=nachCm(),tm=nachTwinMap(),names=[];
- for(const it of good){const e=cm[it.isin]||(cm[it.isin]={});
+ for(const it of good){const src=nachTwinSource(it.isin),e=cm[src]||(cm[src]={});
   if(it.name)e.n=it.name;
   if(it.src||it.url)e.src={name:it.src,url:it.url,ts:it.ts};
   if(it.l)e.l={c:it.l.c,ts:it.ts};
   if(it.s)e.s={c:it.s.c,ts:it.ts};
   if(it.t)e.t={c:it.t.c,ts:it.ts};
+  delete e.d;nachTwinMirror(src);
   const r=(NACH.rows||[]).find(q=>q.x===it.isin);names.push(r?dispName(r.i):(it.name||it.isin));
   NACH.done.add(it.isin);NACH.fresh.add(it.isin);(tm.get(it.isin)||[]).forEach(x=>{NACH.fresh.add(x);NACH.done.add(x)})}
  NACH.res={n:good.length,names,bad:A.funds.filter(x=>x.bad),pending:A.pending||[]};
@@ -8060,14 +8076,17 @@ function regNachSave(){const cur=nachCur();if(!cur)return;const tab=NACH.tab,agg
  if(!err&&!Object.keys(agg).length)err='Bitte mindestens eine Zeile mit Name und Anteil ausfüllen.';
  if(!err&&sum>100.5)err='Die Summe liegt bei '+nachFmt(sum)+' % und damit über 100 %.';
  if(err){nachMsg(err,false);return}
- const ts=nachToday(),cm=nachCm(),e=cm[cur.x]||(cm[cur.x]={});e.n=dispName(cur.i);
+ const ts=nachToday(),cm=nachCm(),src=nachTwinSource(cur.x),e=cm[src]||(cm[src]={});e.n=dispName(cur.i);
  if(tab==='t'){e.t={c:Object.keys(agg).map(n=>({name:n,weight:+agg[n].toFixed(4)})).sort((a,b)=>b.weight-a.weight),ts}}
  else{if(NACH.rest&&sum<99.95)agg.Other=(agg.Other||0)+(100-sum);const c={};for(const k in agg)c[k]=+agg[k].toFixed(4);e[tab]={c,ts}}
+ delete e.d;nachTwinMirror(src);
  delete NACH.draft[cur.x+'|'+tab];compManualApply();save();dbDirty();regRefresh();
  NACH.msg='Gespeichert – die Auswertungen sind aktualisiert.'+((cur.tw&&cur.tw.length)?' Die Angaben gelten automatisch auch für die Acc-/Dist-Variante.':'');NACH.ok=true;regNachRender();toast('Nachtrag für '+dispName(cur.i)+' gespeichert (Depotbuch sichern nicht vergessen).',4000)}
 async function regNachDel(){const cur=nachCur();if(!cur)return;const tab=NACH.tab;
  if(!await askConfirm('Nachgetragene '+NACH_TN[tab]+' für „'+dispName(cur.i)+'“ entfernen?','Entfernen',true))return;
- const cm=nachCm(),e=cm[cur.x];if(e){delete e[tab];if(!e.l&&!e.s&&!e.t)delete cm[cur.x]}
+ const cm=nachCm(),src=nachTwinSource(cur.x),e=cm[src];
+ if(e){delete e[tab];if(!e.l&&!e.s&&!e.t)nachTwinDrop(src);else nachTwinMirror(src)}
+ else if(cm[cur.x])delete cm[cur.x];
  delete NACH.draft[cur.x+'|'+tab];compManualApply();save();dbDirty();regRefresh();NACH.msg='Nachtrag entfernt.';NACH.ok=true;regNachRender()}
 
 {const tip=document.createElement('div');tip.className='regtip';tip.hidden=true;document.body.appendChild(tip);
