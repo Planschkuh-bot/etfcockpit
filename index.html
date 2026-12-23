@@ -1517,6 +1517,28 @@ button.flash,.g.flash,label.g.flash{background:color-mix(in srgb,var(--pos) 18%,
 #regNachBody.det #nachAiBox,#regNachBody.det .nach-prog{display:none}
 .nai-act .mut{flex:1 1 100%}
 }
+/* Cockpit: Bereiche einzeln auf- und zuklappen (mobil), Zustand dauerhaft in S.col gespeichert */
+.colbtn{display:none;align-items:center;justify-content:center;width:22px;height:22px;min-height:0;padding:0;margin:0 2px 0 0;flex:none;border:0;border-radius:6px;background:transparent;color:var(--mut);cursor:pointer}
+.colbtn:hover{background:var(--tint);color:var(--acc)}
+.colbtn::before{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s;margin-top:-4px}
+.colchev{display:none;flex:none;width:6px;height:6px;box-sizing:content-box;margin:0 6px 0 0;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.sect-h{display:none;align-items:center;width:100%;height:100%;margin:0;padding:0 18px;border:0;border-radius:inherit;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:650;line-height:1.3;text-align:left;cursor:pointer}
+.sect-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){
+.colhead{position:relative;gap:6px}
+.colhead>h2{margin-right:auto}
+.colbtn{display:inline-flex}
+.sect-closed{height:49px;padding:0!important;overflow:hidden;font-size:0;line-height:0}
+.sect-closed>*:not(.sect-h){display:none}
+.reg-card.sect-closed{background:transparent;border:0;border-radius:0;box-shadow:none;margin-bottom:4px}
+.reg-lower:has(>.card.sect-closed){gap:4px}
+.reg-lower>.card.sect-closed{margin-bottom:0}
+.sect-closed>.sect-h{display:flex}
+.sect-closed>.sect-h>.colchev{display:block}
+.hero{box-shadow:inset 3px 0 0 var(--hi),0 14px 32px -16px rgba(15,35,66,.55)}
+.hero>div:first-child{box-shadow:none}
+#app .card[data-t="cockpit"]>details>summary,#app details.card>summary,#app .kdet>summary{font-size:15px}
+}
 </style><script>window.addEventListener('error',function(e){try{var d=document.createElement('div');d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#C23B2E;color:#fff;padding:10px 14px;font:12px/1.5 sans-serif;white-space:pre-wrap';d.textContent='EFTCockpit-Fehler: '+(e.message||e.type)+(e.filename?'\n'+e.filename+':'+e.lineno:'');document.body.appendChild(d)}catch(_){}});</script><script>try{var th=localStorage.getItem("cockpit-theme");if(th==="light"||th==="dark")document.documentElement.dataset.theme=th}catch(e){}</script><script data-goatcounter="https://planschkuh-entnahme.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></head><body>
 <header class="top"><div class="top-in">
 <div class="logo"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="currentColor"/><path d="M5.5 15.5 10 11l3 2.8 5.5-6" fill="none" stroke="var(--on-acc)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">ETF<span>Cockpit</span></span></div>
@@ -5955,7 +5977,28 @@ let CHV=0;function drawCharts(root){(root&&root.querySelectorAll?root.querySelec
 addEventListener('resize',drawCharts);
 const CHIPSCROLL={};
 function stackTables(root){(root?root.querySelectorAll('table'):document.querySelectorAll('#app table')).forEach(t=>{if(t.closest('.bzt,.lots,.hm')||t.classList.contains('mft'))return;const rows=[...t.rows],hdr=rows.find(r=>r.querySelector(':scope>th'));if(!hdr)return;const H=[...hdr.cells].map(c=>{const d=c.cloneNode(true);d.querySelectorAll('.sar').forEach(x=>x.remove());d.querySelectorAll('br').forEach(b=>b.replaceWith(' '));return (c.dataset.short||d.textContent).trim().replace(/\s+/g,' ')});rows.forEach(r=>{r.classList.remove('hr','sp','hrs');if(r.querySelector(':scope>th')){r.classList.add('hr');if(r.querySelector('th.sortable'))r.classList.add('hrs');return}const cs=[...r.cells];if(cs.some(c=>c.colSpan>1)){r.classList.add('sp');return}cs.forEach((c,k)=>{if(H[k])c.dataset.l=(r.classList.contains('divrow')&&H[k]==='Kurs')?'€/St.':H[k];else delete c.dataset.l})});t.classList.add('stk');const key=((t.closest('[data-t]')||{}).dataset?.t||'')+'|'+t.className;if(hdr.classList.contains('hrs')){hdr.scrollLeft=CHIPSCROLL[key]||0;hdr.addEventListener('scroll',()=>{CHIPSCROLL[key]=hdr.scrollLeft},{passive:true})}})}
-{const _render=render;render=function(){_render.apply(this,arguments);stackTables();markAmts();drawCharts()}}
+/* Cockpit: einzelne Bereiche mobil auf- und zuklappen. Zustand liegt in S.col und bleibt dauerhaft gespeichert. */
+const COL_SEL='.pnl,.reg-card,.position-card';
+let COLN=0;const colSlug=t=>String(t||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'bereich';
+const colClosed=k=>!!(S.col&&S.col[k]);
+function colTitle(el){const h=el.querySelector(':scope>.card-h h2,:scope>.card-h h3,:scope>h3');if(!h)return '';let t='';for(const n of h.childNodes)if(n.nodeType===3&&n.nodeValue.trim()){t=n.nodeValue;break}if(!t){const c=h.cloneNode(true);c.querySelectorAll('button,select,input,.inf,.colbtn,.multi,.cmprow,.rng,svg').forEach(x=>x.remove());t=c.textContent}return String(t||'').replace(/\s+/g,' ').trim()}
+function colKey(el){if(el.dataset.pn)return 'p-'+el.dataset.pn;if(el.matches('.pnl'))return 'p-'+[...document.querySelectorAll('#app [data-t="cockpit"] .pnl')].indexOf(el);return 'c-'+colSlug(colTitle(el))}
+function colMark(el){const k=el.dataset.col,cl=colClosed(k);el.classList.toggle('sect-closed',cl);el.querySelectorAll('[data-colbtn],.sect-h').forEach(b=>b.setAttribute('aria-expanded',cl?'false':'true'))}
+function colPrep(el){if(!el||!el.closest('[data-t="cockpit"]'))return;if(el.dataset.col&&el.querySelector('[data-colbtn]'))return;
+ if(el.dataset.col){delete el.dataset.col;el.classList.remove('sect-closed');const ob=el.querySelector(':scope>.sect-h');if(ob)ob.remove()}
+ const head=el.querySelector(':scope>h3,:scope>.card-h');if(!head||!head.nextSibling)return;
+ const k=colKey(el),b=document.createElement('div');b.className='sect-b';b.id='sectb-'+k+'-'+(++COLN);
+ while(head.nextSibling)b.appendChild(head.nextSibling);el.appendChild(b);
+ const bar=document.createElement('button');bar.type='button';bar.className='sect-h';bar.setAttribute('aria-controls',b.id);
+ bar.innerHTML='<span class="colchev"></span><span class="sect-t"></span>';bar.querySelector('.sect-t').textContent=colTitle(el)||'Bereich';
+ bar.addEventListener('click',e=>{e.preventDefault();colToggle(k,el)});el.insertBefore(bar,head);
+ head.classList.add('colhead');
+ const btn=document.createElement('button');btn.type='button';btn.className='colbtn';btn.dataset.colbtn='1';btn.setAttribute('aria-controls',b.id);btn.setAttribute('aria-label','Bereich auf- oder zuklappen');btn.title='Auf- oder zuklappen'; btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();colToggle(k,el)});const host=head.querySelector(':scope>h2,:scope>h3')||head;host.insertBefore(btn,host.firstChild);
+ el.dataset.col=k;colMark(el)}
+function colPrepAll(root){const r=root&&root.nodeType===1&&root.matches(COL_SEL)?[root]:[],host=root&&root.querySelectorAll?root:document;host.querySelectorAll(COL_SEL).forEach(el=>r.push(el));r.forEach(colPrep)}
+function colFold(el){if(el.querySelector('.cmpm')){try{CMPOPEN=false}catch(e){}}el.querySelectorAll('.multi.open').forEach(m=>m.classList.remove('open'))}
+function colToggle(k,src){S.col??={};if(S.col[k])delete S.col[k];else S.col[k]=1;save();const all=[...document.querySelectorAll('#app [data-col="'+k+'"]')];if(S.col[k])all.forEach(colFold);all.forEach(colMark);const el=src||all[0];if(!el)return;if(!colClosed(k)){all.forEach(drawCharts)}else if(el.getBoundingClientRect().top<0){try{el.scrollIntoView({block:'start',behavior:'instant'})}catch(e){el.scrollIntoView(true)}}}
+{const _render=render;render=function(){_render.apply(this,arguments);colPrepAll();stackTables();markAmts();drawCharts()}}
 $('#priv').onclick=()=>{S.priv=!S.priv;save();privUI()};privUI();
 document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.ch'))return;document.querySelectorAll('.ch .tip').forEach(t=>t.style.display='none');document.querySelectorAll('.ch .gd').forEach(g=>g.style.display='none')});
 document.addEventListener('pointerover',e=>{const t=e.target.closest?.('.dn [data-k]');document.querySelectorAll('.dn.hl').forEach(d=>{d.classList.remove('hl');d.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));const a=d.querySelector('.dc1'),b=d.querySelector('.dc2');if(a){a.textContent=a.dataset.d;b.textContent=b.dataset.d}});if(!t)return;const d=t.closest('.dn');d.classList.add('hl');d.querySelectorAll('[data-k="'+t.dataset.k+'"]').forEach(x=>x.classList.add('on'));const a=d.querySelector('.dc1'),b=d.querySelector('.dc2');if(a){a.textContent=t.dataset.p;b.textContent=t.dataset.v}});
@@ -6392,10 +6435,10 @@ function txCsv(){
  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  toast(rows.length+' Transaktionen exportiert.',3000)}
 let MDET={},CHIPSF=null,DZF=null,DEVF=null,MTIDS=null;const PNF={};
-function pnRefresh(n){const el=!CMPOV&&PNF[n]&&document.querySelector('#app [data-pn="'+n+'"]');if(!el){rerenderKeepScroll();return}el.insertAdjacentHTML('afterend',PNF[n]());const nw=el.nextElementSibling;el.remove();stackTables(nw);markAmts(nw);drawCharts(nw);dbDirty()}
+function pnRefresh(n){const el=!CMPOV&&PNF[n]&&document.querySelector('#app [data-pn="'+n+'"]');if(!el){rerenderKeepScroll();return}el.insertAdjacentHTML('afterend',PNF[n]());const nw=el.nextElementSibling;el.remove();colPrepAll(nw);stackTables(nw);markAmts(nw);drawCharts(nw);dbDirty()}
 function setPn(n,k,v){S[k]=v;S.dirty=true;save();pnRefresh(n)}
 function setNvd(k){S.nvd=k;if(S.nv==='tx')S.nv='bar';S.dirty=true;save();pnRefresh('nv')}
-function devRefresh(){const el=!CMPOV&&DEVF&&document.querySelector('#app .pnl.s7');if(!el){rerenderKeepScroll();return}el.innerHTML=DEVF();markAmts(el);stackTables(el);drawCharts(el);dbDirty()}
+function devRefresh(){const el=!CMPOV&&DEVF&&document.querySelector('#app .pnl.s7');if(!el){rerenderKeepScroll();return}el.innerHTML=DEVF();colPrepAll(el);markAmts(el);stackTables(el);drawCharts(el);dbDirty()}
 function setDev(k,v){S[k]=v;S.dirty=true;save();devRefresh()}
 function mtRefresh(){const sc=document.querySelector('#app .monthly-scroll'),card=sc&&sc.closest('.card');if(!card||!MTIDS){rerenderKeepScroll();return}card.insertAdjacentHTML('afterend',monthlyTable(MTIDS));const nw=card.nextElementSibling;card.remove();stackTables(nw);markAmts(nw);dbDirty()}
 function setMt(k,v){S[k]=v;S.dirty=true;save();mtRefresh()}
@@ -7583,10 +7626,10 @@ function regLowerInner(){setTimeout(regLogos,0);
  return `<div class="card reg-card"><div class="card-h"><h2>Sektoren${regI('Verteilung der gewählten Positionen nach Sektoren der Fonds, gewichtet mit ihrem aktuellen Wert. Grundlage sind die Sektorangaben der ETFs aus den geladenen Fondsdaten. Positionen ohne Sektorangaben fehlen; die Prozentwerte beziehen sich auf den abgedeckten Teil des Depots. Sektoren lassen sich über „Nachtragen“ je Wertpapier erfassen.')}</h2><span class="reg-srcbtn-wrap"><button type="button" class="g reg-srcbtn" onclick="regVergleich('sec')" aria-haspopup="dialog" title="Sektorverteilung mit einem Vergleichs-ETF vergleichen"><svg class="rbi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg><span class="lbl">Vergleich</span></button></span><span class="reg-meta">${sec.cov?f(sec.cov/REGTOT()*100,0)+' % des Depotwerts':''}</span></div>${regSimpleList(srows,smax,'Für die gewählten Positionen liegen keine Sektordaten vor.',srows.length?`<div class="reg-row reg-plainrow reg-sumrow"><span class="rn">Summe</span><span class="reg-bar"><b style="width:100%;background:var(--hi)"></b></span><span class="rv">${regPct(100)}</span><span class="rv rv-eur mut">${eur0(sec.cov)}</span></div>`:'')}</div>`+
  `<div class="card reg-card"><div class="card-h"><h2>Top Positionen${regI('Größte Einzelpositionen der Fonds, gewichtet mit dem aktuellen Wert der gehaltenen Positionen. Ein Titel, der in mehreren ETFs enthalten ist, wird zusammengefasst. Die Prozentwerte beziehen sich auf den abgedeckten Teil des Depots.')}</h2><span class="reg-srcbtn-wrap"><button type="button" class="g reg-srcbtn" onclick="regVergleich('top')" aria-haspopup="dialog" title="Top-Positionen mit einem Vergleichs-ETF vergleichen"><svg class="rbi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg><span class="lbl">Vergleich</span></button></span><div class="rng" role="group" aria-label="Anzahl der Top-Positionen">${[10,25,50,100].map(n=>`<button type="button" class="${REG_TOPN===n?'on':''}" aria-pressed="${REG_TOPN===n}" onclick="regTopSet(${n})">Top ${n}</button>`).join('')}</div></div>${regSimpleList(top.rows.map((r,ri)=>{const k=r.k,op=TOPOPEN===k;return {k,label:r.n,rank:ri+1,v:r.v,val:r.val,logo:true,open:op,onclick:'regTopTog(this.dataset.k)',after:op?regEtfBreak(regTopEtfRows(k),'var(--purple,#B07CF0)','plain'):''}}),tmax,'Für die gewählten Positionen liegen keine Holdings vor.',(()=>{if(!top.rows.length)return '';const sv=top.rows.reduce((a,r)=>a+r.v,0),sval=top.rows.reduce((a,r)=>a+r.val,0),rv=Math.max(0,100-sv),rval=Math.max(0,top.cov-sval);return `<div class="reg-row reg-plainrow reg-sumrow"><span class="rn">Summe Top ${top.rows.length}</span><span class="reg-bar"><b style="width:${(Math.min(100,sv/(sv+rv||1)*100)).toFixed(1)}%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(sv)}</span><span class="rv rv-eur mut">${eur0(sval)}</span></div><div class="reg-row reg-plainrow reg-restrow"><span class="rn">Rest</span><span class="reg-bar"><b style="width:${(Math.min(100,rv/(sv+rv||1)*100)).toFixed(1)}%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(rv)}</span><span class="rv rv-eur mut">${eur0(rval)}</span></div><div class="reg-row reg-plainrow reg-totalrow"><span class="rn">Gesamt</span><span class="reg-bar"><b style="width:100%;background:var(--purple,#B07CF0)"></b></span><span class="rv">${regPct(sv+rv)}</span><span class="rv rv-eur">${eur0(sval+rval)}</span></div>`})())}</div>`}
 function REGTOT(){return REGLAST?REGLAST.tot:0}
-function regLowerRefresh(){const l=document.getElementById('regLower');if(!l)return;const st=[...l.querySelectorAll('.reg-list')].map(n=>n.scrollTop);l.innerHTML=regLowerInner();l.querySelectorAll('.reg-list').forEach((n,i)=>{if(st[i])n.scrollTop=st[i]})}
+function regLowerRefresh(){const l=document.getElementById('regLower');if(!l)return;const st=[...l.querySelectorAll('.reg-list')].map(n=>n.scrollTop);l.innerHTML=regLowerInner();colPrepAll(l);l.querySelectorAll('.reg-list').forEach((n,i)=>{if(st[i])n.scrollTop=st[i]})}
 function regTopSet(n){REG_TOPN=n;S.regTopN=n;save();regLowerRefresh()}
 function regCardHtml(){return REGSRC.length?`<details class="card reg-wrap" id="regWrap"${S.regOpen===false?'':' open'} ontoggle="S.regOpen=this.open;save()"><summary>Zusammensetzung</summary><div class="reg-wrap-body"><div class="card reg-card" id="regCard">${regInner()}</div><div class="reg-lower" id="regLower">${regLowerInner()}</div></div></details>`:''}
-function regRefresh(){const c=document.getElementById('regCard');if(!c)return;const l=c.querySelector('.reg-list'),sc=l?l.scrollTop:0,op=l?l.getAttribute('data-open'):null;c.innerHTML=regInner();const n=c.querySelector('.reg-list');if(n&&(op===null||n.getAttribute('data-open')===op))n.scrollTop=sc;if(REGCOUNTRY){const b=c.querySelector('.reg-c.rc-btn[aria-expanded="true"]');if(b)b.focus({preventScroll:true})}regLowerRefresh()}
+function regRefresh(){const c=document.getElementById('regCard');if(!c)return;const l=c.querySelector('.reg-list'),sc=l?l.scrollTop:0,op=l?l.getAttribute('data-open'):null;c.innerHTML=regInner();colPrepAll(c);const n=c.querySelector('.reg-list');if(n&&(op===null||n.getAttribute('data-open')===op))n.scrollTop=sc;if(REGCOUNTRY){const b=c.querySelector('.reg-c.rc-btn[aria-expanded="true"]');if(b)b.focus({preventScroll:true})}regLowerRefresh()}
 function regOpen(k){REGOPEN=k;REGCOUNTRY=null;REGCCYOPEN=null;regRefresh()}
 function regBack(){REGOPEN=null;REGCOUNTRY=null;REGCCYOPEN=null;regRefresh()}
 function regCountry(n){REGCOUNTRY=REGCOUNTRY===n?null:n;regRefresh()}
