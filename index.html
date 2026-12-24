@@ -5397,12 +5397,45 @@ const isoToDe=s=>{const t=String(s||'').trim();return /^\d{4}-\d{2}-\d{2}$/.test
 const dmyDate=s=>{const t=String(s||'').trim().slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(t)?t.slice(8,10)+'.'+t.slice(5,7)+'.'+t.slice(0,4):t};
 const deToIso=s=>{const m=String(s||'').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);if(!m)return '';const d=m[1].padStart(2,'0'),mo=m[2].padStart(2,'0'),y=m[3],x=new Date(y+'-'+mo+'-'+d+'T12:00:00');return x.getFullYear()===+y&&x.getMonth()+1===+mo&&x.getDate()===+d?y+'-'+mo+'-'+d:''};
 const eur=x=>f(x)+' €',eur0=x=>f(x,0)+' €',cl=x=>x>=0?'pos':'neg';
-let S={};try{S=JSON.parse(localStorage.getItem('cockpit')||'{}')}catch(e){}
+let S={};try{S=unpackState(JSON.parse(localStorage.getItem('cockpit')||'{}'))}catch(e){}
 function stateDefaults(){S.t??={};S.cs??={};S.p??={};S.d??={};S.dvo??={};S.dvf??={};S.ddt??={};S.tf??={};S.ty??={};S.yt??={};S.ym??={};S.pct??={};S.ter??={};S.dist??={};S.px||='https://etf-kurse.swr-entnahmesimulator.workers.dev/?u={url}';S.ki??=0;S.amt??=10000;S.bz={2018:.87,2019:.52,2020:.07,2021:-.45,2022:-.05,2023:2.55,2024:2.29,2025:2.53,2026:3.2,...(S.bz||{})};if(S.vapCurrent===false&&!S.vapSet)S.vapCurrent=true;}
 stateDefaults();
+/* Platzsparend speichern: Monats- und Jahreskurse werden nach Wertpapier gruppiert,
+   die Schattenkopien (snapP/snapM/snapCm) durch einen kurzen Fingerabdruck ersetzt.
+   Alte Stände bleiben lesbar; die neue Kursform wird vor dem Speichern zurückgelesen
+   und Element für Element verglichen, sonst wird wie bisher gespeichert. */
+function snapHash(s){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^h1>>>16,2246822507)^Math.imul(h2^h2>>>13,3266489909);h2=Math.imul(h2^h2>>>16,2246822507)^Math.imul(h1^h1>>>13,3266489909);return 'h:'+(h1>>>0).toString(36)+(h2>>>0).toString(36)}
+const snapSrc=()=>JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}});
+const snapPSrc=()=>JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});
+const snapCmSrc=()=>JSON.stringify(S.cm||{});
+function packP(P){
+ const g={};
+ for(const k in P){
+  const v=P[k];if(v==null)continue;if(typeof v!=='number'||!isFinite(v))return null;
+  const m=/^(.+)\|(cur|[0-9]{4}[sef]|m\|[0-9]{4}-[0-9]{2})$/.exec(k);
+  if(!m)return null;
+  const x=g[m[1]]||(g[m[1]]={}),s=m[2];
+  if(s==='cur'){if('c' in x)return null;x.c=v}
+  else if(s.slice(0,2)==='m|'){const y=+s.slice(2,6),mo=+s.slice(7,9),a=x.m||(x.m={}),row=a[y]||(a[y]=[]);if(row[mo-1]!==undefined)return null;row[mo-1]=v}
+  else{const y=+s.slice(0,4),t=s.slice(4),a=x[t]||(x[t]=[]);if(a.some(q=>q[0]===y))return null;a.push([y,v])}
+ }
+ return {v:3,p:g};
+}
+function unpackP(pk){
+ const out={},g=pk.p||{};
+ for(const isin in g){const x=g[isin]||{},pre=isin+'|';
+  if(x.c!==undefined)out[pre+'cur']=x.c;
+  for(const t of ['s','e','f'])if(Array.isArray(x[t]))for(const q of x[t])out[pre+q[0]+t]=q[1];
+  if(x.m&&typeof x.m==='object')for(const y in x.m)for(let mo=1;mo<=12;mo++){const v=x.m[y][mo-1];if(v!=null)out[pre+'m|'+y+'-'+String(mo).padStart(2,'0')]=v}
+ }
+ return out;
+}
+function pSame(a,b){let n=0,m=0;for(const k in a){const v=a[k];if(v==null)continue;n++;if(!(k in b)||b[k]!==v)return false}for(const k in b)if(b[k]!=null)m++;return n===m}
+function packState(st){const o={...st};const pk=packP(st.p||{});if(pk&&pSame(st.p||{},unpackP(pk)))o.p=pk;return o}
+function unpackState(st){if(st&&st.p&&st.p.v===3&&st.p.p)st.p=unpackP(st.p);return st}
 const FB={cur:{}};let APPROX={};
 let SAVE_ERR=false;
-const save=()=>{const bak={};for(const i in FB.cur){const k=i+'|cur';if(S.p&&S.p[k]===FB.cur[i]){bak[k]=S.p[k];delete S.p[k]}}try{localStorage.setItem('cockpit',JSON.stringify(S))}catch(e){if(!SAVE_ERR){SAVE_ERR=true;console.warn('Speichern im Browser fehlgeschlagen:',e);try{if($('#toast'))toast('Speichern im Browser fehlgeschlagen – Speicher voll? Bitte das Depotbuch sichern.',12000)}catch(_){}}}Object.assign(S.p||{},bak)};
+const save=()=>{const bak={};for(const i in FB.cur){const k=i+'|cur';if(S.p&&S.p[k]===FB.cur[i]){bak[k]=S.p[k];delete S.p[k]}}try{localStorage.setItem('cockpit',JSON.stringify(packState(S)))}catch(e){if(!SAVE_ERR){SAVE_ERR=true;console.warn('Speichern im Browser fehlgeschlagen:',e);try{if($('#toast'))toast('Speichern im Browser fehlgeschlagen – Speicher voll? Bitte das Depotbuch sichern.',12000)}catch(_){}}}Object.assign(S.p||{},bak)};
 const set=(o,k,v)=>{o[k]=v;S.dirty=true;save();rerenderKeepScroll()};
 function setVf(i,y,raw){const k=i+'|'+y+'f',t=String(raw).trim().replace(',','.');S.p??={};if(t===''){delete S.p[k]}else{const n=parseFloat(t);if(!isFinite(n)||n<0){toast('Bitte einen Wert von 0 oder größer eintragen.');rerenderKeepScroll();return}S.p[k]=n}S.dirty=true;save();rerenderKeepScroll()}
 function csvSplit(line,d){const out=[];let cur='',q=false;for(let k=0;k<line.length;k++){const c=line[k];if(c==='"'){if(q&&line[k+1]==='"'){cur+='"';k++}else q=!q}else if(c===d&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out.map(x=>x.trim())}
@@ -5458,7 +5491,7 @@ function csvRebuild(i,days,prices){
  S.pc??={};S.pc[i]='EUR';
  DP[i]={t:days,p:prices.map(x=>+x.toFixed(4))};
  koApply(i);
- try{localStorage.setItem('cockpit-daily',JSON.stringify(DP))}catch(e){}}
+ serWrite('cockpit-daily',DP)}
 function csvApply(i,B,fname){
  csvRebuild(i,B.days,B.prices);
  S.cs??={};const now=Date.now();
@@ -5518,7 +5551,7 @@ function koPut(i,d,v){const D=DP[i],k=D?D.t.indexOf(d):-1;if(k<0)return;D.p[k]=v
  if(!next)put('cur')}
 function koApply(i){const D=DP[i],K=S.ko?.[i];if(!D||!K)return;for(const d in K){const k=D.t.indexOf(+d);if(k<0)continue;if(D.p[k]!==K[d].v)K[d].o=D.p[k];koPut(i,+d,K[d].v)}}
 function koApplyAll(){for(const i in (S.ko||{}))koApply(i)}
-function koStore(){S.dirty=true;save();try{localStorage.setItem('cockpit-daily',JSON.stringify(DP))}catch(e){toast('Der Kurs konnte nicht dauerhaft im Browser gespeichert werden (Speicher voll?).')}rerenderKeepScroll()}
+function koStore(){S.dirty=true;save();serWrite('cockpit-daily',DP);rerenderKeepScroll()}
 function koSet(i,d,v){const k=DP[i]?.t.indexOf(d);if(k==null||k<0)return;S.ko??={};S.ko[i]??={};const o=S.ko[i][d]?.o??DP[i].p[k];if(v===o){delete S.ko[i][d]}else S.ko[i][d]={v,o};koPut(i,d,v);koStore()}
 function koReset(i,d){const m=S.ko?.[i]?.[d];if(!m)return;delete S.ko[i][d];koPut(i,d,m.o);koStore()}
 function crtOpen(i){
@@ -5653,7 +5686,64 @@ return false};
 addEventListener('touchstart',e=>{ok=false;if(e.touches.length!==1||innerWidth>900)return;const t=e.touches[0];if(t.clientX<24||t.clientX>innerWidth-24||blocked(e.target))return;sx=t.clientX;sy=t.clientY;st=Date.now();ok=true},{passive:true});
 addEventListener('touchend',e=>{if(!ok)return;ok=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Date.now()-st>800||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8)return;if(String(getSelection()||'').length)return;const n=ORDER[ORDER.indexOf(TAB)+(dx<0?1:-1)];if(n)setTab(n,true,dx<0?'l':'r')},{passive:true});
 addEventListener('touchcancel',()=>{ok=false},{passive:true})})();
-const cy=new Date().getFullYear();let E={},W=[],OVERF=[];let DP={};try{DP=JSON.parse(localStorage.getItem('cockpit-daily')||'{}')}catch(e){}let CD={};try{CD=JSON.parse(localStorage.getItem('cockpit-cmp')||'{}')}catch(e){}const cmpTried={};let cmpBusy=false;
+const cy=new Date().getFullYear();let E={},W=[],OVERF=[];let DP={};try{DP=serRead('cockpit-daily')}catch(e){}let CD={};try{CD=serRead('cockpit-cmp')}catch(e){}const cmpTried={};let cmpBusy=false;
+/* Speicher: Tages- und Vergleichskurse werden kompakt abgelegt (v2). Datumswerte als
+   Tagesdifferenzen, Kurse in 1/10000-Schritten relativ zum Vortag. Alte Daten mit einfachen
+   t/p-Listen werden weiter gelesen und beim nächsten Speichern ersetzt; vor dem Ersetzen
+   wird der neue Stand zurückgelesen und verglichen, sonst bleibt das alte Format. */
+const SER_LOGGED={},STORE_ERR_SEEN={};
+function serPackOne(o){
+ const t=Array.isArray(o&&o.t)?o.t:[],p=Array.isArray(o&&o.p)?o.p:[],n=Math.min(t.length,p.length),dt=[],dp=[];
+ for(let k=0;k<n;k++){const d=Math.round(+t[k]||0),v=Math.round(+p[k]*1e4);if(!k){dt.push(d);dp.push(v)}else{dt.push(d-Math.round(+t[k-1]||0));dp.push(v-Math.round(+p[k-1]*1e4))}}
+ const r={t:dt,p:dp};
+ if(Array.isArray(o&&o.dv))r.dv=o.dv.map(x=>[Math.round(+x[0]||0),Math.round(+x[1]*1e4)]);
+ if(o&&o.ts)r.ts=+o.ts;
+ return r;
+}
+function serUnpackOne(o){
+ const dt=Array.isArray(o&&o.t)?o.t:[],dp=Array.isArray(o&&o.p)?o.p:[],t=[],p=[];let d=0,v=0;
+ for(let k=0;k<dt.length;k++){d+=+dt[k]||0;v+=+dp[k]||0;t.push(d);p.push(+(v/1e4).toFixed(4))}
+ const r={t,p};
+ if(Array.isArray(o&&o.dv))r.dv=o.dv.map(x=>[+x[0],+(+x[1]/1e4).toFixed(4)]);
+ if(o&&o.ts)r.ts=+o.ts;
+ return r;
+}
+function serPackStr(all){const m={};for(const i in all){if(all[i])m[i]=serPackOne(all[i])}return JSON.stringify({v:2,m})}
+function serUnpackStr(txt){
+ const j=JSON.parse(txt||'{}');if(!j||typeof j!=='object')return {};
+ if(j.v===2&&j.m&&typeof j.m==='object'){const o={};for(const i in j.m)o[i]=serUnpackOne(j.m[i]);return o}
+ return j;
+}
+function serRead(key){return serUnpackStr(localStorage.getItem(key))}
+function serSame(a,b){
+ if(Object.keys(a||{}).length!==Object.keys(b||{}).length)return false;
+ for(const i in a){const x=a[i],y=b[i];if(!y)return false;
+  const t=x.t||[],p=x.p||[],u=y.t||[],w=y.p||[];
+  if(t.length!==u.length||p.length!==w.length)return false;
+  for(let k=0;k<t.length;k++)if(+t[k]!==+u[k])return false;
+  for(let k=0;k<p.length;k++)if(Math.abs(+p[k]-+w[k])>0.00005)return false;
+  if(Array.isArray(x.dv)!==Array.isArray(y.dv))return false;
+  if(Array.isArray(x.dv)){if(x.dv.length!==y.dv.length)return false;for(let k=0;k<x.dv.length;k++)if(+x.dv[k][0]!==+y.dv[k][0]||Math.abs(+x.dv[k][1]-+y.dv[k][1])>0.00005)return false}
+ }
+ return true;
+}
+function storeErr(key,e){
+ try{console.warn('Speichern im Browser fehlgeschlagen ('+key+'):',e)}catch(_){}
+ if(STORE_ERR_SEEN[key])return;STORE_ERR_SEEN[key]=1;
+ const nm=String(e&&e.name||''),msg=String(e&&e.message||''),quota=/quota/i.test(nm+' '+msg);
+ const what=key==='cockpit-daily'?'Die gespeicherten Tageskurse':key==='cockpit-cmp'?'Die Vergleichskurse':key==='cockpit-comp'?'Die ETF-Zusammensetzungen':'Die Daten';
+ const txt=quota?what+' konnten nicht dauerhaft im Browser gespeichert werden, weil der Speicher voll ist. Bitte jetzt das Depotbuch sichern; nach dem Neuladen können die letzten Änderungen fehlen.'
+  :what+' konnten nicht dauerhaft im Browser gespeichert werden ('+(nm||'Fehler')+'). Bitte das Depotbuch sichern.';
+ try{if($('#toast'))toast(txt,15000)}catch(_){}
+}
+function serWrite(key,obj){
+ let txt=null;
+ try{const c=serPackStr(obj);if(serSame(obj,serUnpackStr(c)))txt=c}catch(e){try{console.warn('Kompaktes Speichern ('+key+') nicht möglich:',e)}catch(_){}}
+ if(txt==null){try{localStorage.setItem(key,JSON.stringify(obj))}catch(e){storeErr(key,e)}return false}
+ try{localStorage.setItem(key,txt)}catch(e){storeErr(key,e);return false}
+ if(!SER_LOGGED[key]){SER_LOGGED[key]=1;try{console.info('Speicher ('+key+'): '+Math.round(JSON.stringify(obj).length/1024)+' KB → '+Math.round(txt.length/1024)+' KB')}catch(_){}}
+ return true;
+}
 const PAL=['#4F8DF0','#E3A33B','#4DB6AC','#B07CF0','#E36F6F','#8FBF5A','#6B7F99','#E58FB8','#9DBFF5'];var ETFC={};const etfDot=i=>ETFC[i]?`<i class="dot" style="background:${ETFC[i]}"></i>`:'';const escH=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),fdt=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const SPLITWARN_RE=/Aktiensplit erkannt|möglicherweise nicht splitbereinigt/i,tblWarn=i=>{const x=S.ls?.[i];if(!x?.w)return '';return x.w.split(' · ').filter(m=>!SPLITWARN_RE.test(m)).join(' · ')},stBadge=i=>{if(S.cs?.[i])return csvBadge(i);const x=S.ls?.[i];if(!x)return '<span class="bdg">noch nicht geladen</span>';if(x.e)return `<span class="bdg bad" title="${escH(x.e)}">✕ Fehler</span>`;if(x.w)return `<span class="bdg warn" title="${escH(x.w)}">⚠ prüfen</span>`;return `<span class="bdg ok" title="geladen ${fdt(x.t)}">✓ geladen</span>`},stMsg=i=>{const x=S.ls?.[i],m=x?.e||tblWarn(i);return m?`<div class="mut sm${x.e?' neg':''}">${escH(m)}</div>`:''};
 const EYE='<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">'+'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'+'</svg>',EYEOFF='<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 6.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.7C3.6 8.5 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg>';
@@ -5683,7 +5773,7 @@ async function loadCmp(ids){if(cmpBusy)return;cmpBusy=true;const todo=CMP.filter
   const t=[],p=[];ts.forEach((x,k)=>{if(cl[k]==null)return;t.push(Math.floor(x/86400));p.push(+(cl[k]/rate(x)).toFixed(4))});
   const dv=[];for(const k in j.events?.dividends||{}){const d=j.events.dividends[k];dv.push([Math.floor(d.date/86400),+(d.amount/rate(d.date)).toFixed(4)])}
   CD[c.i]={t,p,dv,ts:Date.now()}}catch(e){errs.push(c.tk)}}
- try{localStorage.setItem('cockpit-cmp',JSON.stringify(CD))}catch(e){}cmpBusy=false;return errs}
+ serWrite('cockpit-cmp',CD);cmpBusy=false;return errs}
 const csvN=s=>{s=String(s??'').trim();if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)};
 const isoD=d=>{d=String(d??'').trim();let m=d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
  m=d.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
@@ -5850,9 +5940,9 @@ async function demoLoad(silent){
   for(const m in bm)S.p[c.i+'|m|'+m]=bm[m];
   S.p[c.i+'|cur']=o.p[o.p.length-1];S.pc[c.i]='EUR';S.t[c.i]=S.t[c.i]||DEF[c.i]||'DEMO';S.ls[c.i]={t:Date.now(),w:''};S.demoP[c.i]=1;if(S.ter[c.i]==null)S.ter[c.i]=c.ter;
   DP[c.i]={t:o.t,p:o.p}}
- S.demoV=DEMO_VER; S.lt=Date.now();S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});
+ S.demoV=DEMO_VER; S.lt=Date.now();S.snapP=snapHash(snapPSrc());
  try{save()}catch(e){alert('Das Demo-Depot ist geladen, konnte aber nicht dauerhaft gespeichert werden (Speicher des Browsers voll?). Es geht beim Neuladen der Seite verloren.')}
- try{localStorage.setItem('cockpit-daily',JSON.stringify(DP))}catch(e){}
+ serWrite('cockpit-daily',DP)
  if(!silent){init();depUI();setTab('cockpit');toast('Demo-Depot geladen. Alle Daten und Kurse sind erfunden.')}
  }catch(e){if(!silent){alert('Demo-Depot konnte nicht geladen werden: '+(e&&e.message||e));try{init();depUI()}catch(_){}}}}
 const LEGACY_DEMO_TER={IE00BD45KH83:.2,IE000CVUM3N6:.2};
@@ -5861,7 +5951,7 @@ function purgeLegacyDemo(){const bad=Object.keys(S.demoP||{}).filter(k=>!k.start
  if(!bad.length&&!(S.depots||[]).some(d=>d.id==='demo'&&/^IE/m.test((S.dpd?.demo?.csv||'').split('\n')[1]||'')))return false;
  for(const i of bad){for(const o of [S.p,S.d,S.dv])for(const k of Object.keys(o||{}))if(k.startsWith(i+'|'))delete o[k];for(const o of [S.pc,S.ls])if(o)delete o[i];delete DP[i];if(S.t&&S.t[i]==='DEMO')delete S.t[i];if(S.ter&&LEGACY_DEMO_TER[i]!=null&&S.ter[i]===LEGACY_DEMO_TER[i])delete S.ter[i];delete S.demoP[i]}
  if((S.depots||[]).some(d=>d.id==='demo')&&!(S.dpd?.demo?.csv||'').includes('DEMO-')){S.depots=S.depots.filter(d=>d.id!=='demo');if(S.dpd)delete S.dpd.demo;if(S.dep==='demo'){S.dep=S.depots[0].id;depLoad(S.dep)}}
- save();try{localStorage.setItem('cockpit-daily',JSON.stringify(DP))}catch(e){}return bad.length>0}
+ save();serWrite('cockpit-daily',DP);return bad.length>0}
 function csvDpRestore(){
  /* Tageskurse aus gesichertem CSV-Import in die lokale Tageskurs-Reihe einspielen (z. B. nach dem Einlesen einer Sicherung auf einem anderen Gerät).
     CSV-Kurse haben im Dateizeitraum Vorrang; vorhandene Kurse außerhalb (z. B. von Yahoo) bleiben erhalten. */
@@ -5876,7 +5966,7 @@ function csvDpRestore(){
    const prices=days.map(d=>+m.get(d).toFixed(4));
    const same=old&&old.t&&old.t.length===days.length&&old.t[0]===days[0]&&old.t[old.t.length-1]===days[days.length-1]&&old.p.every((v,k)=>v===prices[k]);
    if(!same){DP[i]={t:days,p:prices};ch=true}}
-  if(ch)localStorage.setItem('cockpit-daily',JSON.stringify(DP))}catch(e){}}
+  if(ch)serWrite('cockpit-daily',DP)}catch(e){}}
 function init(){depEnsure();csvDpRestore();koApplyAll();const _pg=purgeLegacyDemo();if(/DEMO-IE00BD45KH83|DEMO-IE000CVUM3N6/.test(S.dpd?.demo?.csv||'')||(S.dpd?.demo&&S.demoV!==DEMO_VER))demoLoad(true);E={};W=[];OVERF=[];ARTBAD=[];if(S.dep==='demo')W.push('Demo-Depot: Transaktionen und Kurse sind frei erfunden und dienen nur zum Ausprobieren.');if(!S.csv&&!depVirt())return render();
  const rows=depVirt()?allRows():parse(S.csv);if(BAD)W.push(BAD+' Zeilen ohne lesbares Datum wurden übersprungen.');if(ARTBAD.length)W.push('Unbekannte Art in der Transaktionsdatei: '+ARTBAD.map(x=>'„'+escH(x)+'“').join(', ')+' – als Kauf gewertet. Erlaubt sind Kauf, Verkauf, Einlieferung und Auslieferung.');rows.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.sell?1:0)-(b.sell?1:0));
  for(const r of rows){const e=E[r.isin]??={name:r.name,lots:[],transactions:[]},ak=r.kind==='in'?(r.pr>0?r.pr:(r.mv>0?r.mv:0)):r.pr,transaction={d:r.d,q:r.q,pr:ak,kind:r.kind,sell:r.sell,src:r.src};
@@ -5886,7 +5976,7 @@ function init(){depEnsure();csvDpRestore();koApplyAll();const _pg=purgeLegacyDem
   if(n>1e-6)OVERF.push({e:e.name,d:r.d,n:f(n),kind:r.kind});}
  const akMiss=Object.values(E).reduce((a,e)=>a+e.lots.filter(l=>l.kind==='in'&&!(l.pr>0)).length,0);if(akMiss)W.push(akMiss+(akMiss===1?' Einlieferung hat':' Einlieferungen haben')+' keinen Einstandskurs – Gewinn und Steuer werden zu hoch geschätzt. Einstand je Stück in der Spalte „Kaufpreis“ ergänzen.');
  for(const i in E)if(!S.t[i]&&DEF[i])S.t[i]=DEF[i];
- {let nf=0;S.ter??={};for(const i in E){if(i.startsWith('DEMO-'))continue;const r=dbFind(i,E[i].name);if(!r)continue;let hit=false;if(!S.t[i]&&r[2]){S.t[i]=r[2];hit=true}if((S.ter[i]==null||S.ter[i]===''||Number.isNaN(S.ter[i]))&&Number.isFinite(+r[3])&&r[3]!==''){S.ter[i]=+r[3];hit=true}if(hit)nf++}if(nf){const sm=S.snapM;if(sm&&typeof sm==='object'){sm.t=JSON.parse(JSON.stringify(S.t||{}));sm.ter=JSON.parse(JSON.stringify(S.ter||{}))}}if(nf)setTimeout(()=>toast('Ticker/TER für '+nf+' ETF(s) aus der eingebauten ETF-Datenbank ergänzt. Eigene Eingaben bleiben unverändert.'),600)}
+ {let nf=0;S.ter??={};for(const i in E){if(i.startsWith('DEMO-'))continue;const r=dbFind(i,E[i].name);if(!r)continue;let hit=false;if(!S.t[i]&&r[2]){S.t[i]=r[2];hit=true}if((S.ter[i]==null||S.ter[i]===''||Number.isNaN(S.ter[i]))&&Number.isFinite(+r[3])&&r[3]!==''){S.ter[i]=+r[3];hit=true}if(hit)nf++}if(nf){if(S.snapM!=null)S.snapM=snapHash(snapSrc())}if(nf)setTimeout(()=>toast('Ticker/TER für '+nf+' ETF(s) aus der eingebauten ETF-Datenbank ergänzt. Eigene Eingaben bleiben unverändert.'),600)}
  for(const i in E){E[i].name0=E[i].name;const n=S.nm?.[i];if(n)E[i].name=n}
  save();
  $('#st').textContent=rows.length+' Zeilen, '+Object.keys(E).length+' ETFs';render();compManualOnly();if(_pg)setTimeout(()=>{if(Object.keys(E).length&&!Object.keys(E).some(i=>i.startsWith('DEMO-'))){toast('Fehlerhafte Demo-Kursdaten wurden entfernt. Kurse werden neu geladen …');reloadPrices()}},800)}
@@ -5965,7 +6055,7 @@ async function load(){const allKeys=Object.keys(E);if(allKeys.length&&allKeys.ev
    S.dv??={};for(const y in by){const k=i+'|'+y,keep=(Array.isArray(S.dv[k])?S.dv[k]:[]).filter(d=>d&&(d.man||d.syn===false)),add=(dvs[y]||[]).filter(d=>!keep.some(m=>Math.abs(Date.parse(m.date)-Date.parse(d.date))/864e5<=10));S.dv[k]=keep.concat(add).sort((a,b)=>String(a.date).localeCompare(String(b.date)));if(keep.length)S.d[k]=+S.dv[k].reduce((a,d)=>a+(+d.amount||0),0).toFixed(4)}
    DP[i]=dd;for(const m in bm)S.p[i+'|m|'+m]=+bm[m].toFixed(4);if(cutY)trimPrices(i,cutY);S.ls[i]={t:Date.now(),w:warn,tk};ok++}
   catch(e){const em=e.message==='Failed to fetch'?'keine Verbindung, Proxy läuft nicht oder fehlt':e.message;S.ls[i]={e:em,tk,t:Date.now()};err.push(tk+' ['+em+']')}}
- try{await loadCmp()}catch(e){}document.body.classList.remove('loading');koApplyAll();S.lt=Date.now();S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});save();try{localStorage.setItem('cockpit-daily',JSON.stringify(DP))}catch(e){}render();{const lsE=Object.keys(E).map(k=>S.ls?.[k]).filter(Boolean),nE=lsE.filter(x=>x.e).length,nW=lsE.filter(x=>!x.e&&x.w).length;$('#ld').textContent=(total-nE)+' von '+total+' geladen'+(nE||nW?' · '+(nE?nE+(nE>1?' Fehler':' Fehler'):'')+(nE&&nW?', ':'')+(nW?nW+(nW>1?' Hinweise':' Hinweis'):'')+'. Details unter „Kurse und Einstellungen“.':'')}}
+ try{await loadCmp()}catch(e){}document.body.classList.remove('loading');koApplyAll();S.lt=Date.now();S.snapP=snapHash(snapPSrc());save();serWrite('cockpit-daily',DP);render();{const lsE=Object.keys(E).map(k=>S.ls?.[k]).filter(Boolean),nE=lsE.filter(x=>x.e).length,nW=lsE.filter(x=>!x.e&&x.w).length;$('#ld').textContent=(total-nE)+' von '+total+' geladen'+(nE||nW?' · '+(nE?nE+(nE>1?' Fehler':' Fehler'):'')+(nE&&nW?', ':'')+(nW?nW+(nW>1?' Hinweise':' Hinweis'):'')+'. Details unter „Kurse und Einstellungen“.':'')}}
 async function findT(auto){const s=$('#ld');s.textContent='Suche …';S.c??={};let n=0;const pr={GER:0,FRA:1,STU:2,MUN:3,DUS:4,BER:5,HAM:6};
  for(const i in E){if(S.t[i]||S.cs?.[i]||i.startsWith('DEMO-')||(auto&&soldOut(i)))continue;try{const u='https://query2.finance.yahoo.com/v1/finance/search?q='+i+'&quotesCount=10&newsCount=0',
   r=await fetch(S.px?S.px.replace('{url}',encodeURIComponent(u)):u),q=(await r.json()).quotes.filter(x=>x.symbol).sort((a,b)=>(pr[a.exchange]??9)-(pr[b.exchange]??9));
@@ -6438,12 +6528,12 @@ function txCsv(){
  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  toast(rows.length+' Transaktionen exportiert.',3000)}
 let MDET={},CHIPSF=null,DZF=null,DEVF=null,MTIDS=null;const PNF={};
-function pnRefresh(n){const el=!CMPOV&&PNF[n]&&document.querySelector('#app [data-pn="'+n+'"]');if(!el){rerenderKeepScroll();return}el.insertAdjacentHTML('afterend',PNF[n]());const nw=el.nextElementSibling;el.remove();colPrepAll(nw);stackTables(nw);markAmts(nw);drawCharts(nw);dbDirty()}
+function pnRefresh(n){const el=!CMPOV&&PNF[n]&&document.querySelector('#app [data-pn="'+n+'"]');if(!el){rerenderKeepScroll();return}el.insertAdjacentHTML('afterend',PNF[n]());const nw=el.nextElementSibling;el.remove();colPrepAll(nw);stackTables(nw);markAmts(nw);drawCharts(nw);dbDirtySoon()}
 function setPn(n,k,v){S[k]=v;S.dirty=true;save();pnRefresh(n)}
 function setNvd(k){S.nvd=k;if(S.nv==='tx')S.nv='bar';S.dirty=true;save();pnRefresh('nv')}
-function devRefresh(){const el=!CMPOV&&DEVF&&document.querySelector('#app .pnl.s7');if(!el){rerenderKeepScroll();return}el.innerHTML=DEVF();colPrepAll(el);markAmts(el);stackTables(el);drawCharts(el);dbDirty()}
+function devRefresh(){const el=!CMPOV&&DEVF&&document.querySelector('#app .pnl.s7');if(!el){rerenderKeepScroll();return}el.innerHTML=DEVF();colPrepAll(el);markAmts(el);stackTables(el);drawCharts(el);dbDirtySoon()}
 function setDev(k,v){S[k]=v;S.dirty=true;save();devRefresh()}
-function mtRefresh(){const sc=document.querySelector('#app .monthly-scroll'),card=sc&&sc.closest('.card');if(!card||!MTIDS){rerenderKeepScroll();return}card.insertAdjacentHTML('afterend',monthlyTable(MTIDS));const nw=card.nextElementSibling;card.remove();stackTables(nw);markAmts(nw);dbDirty()}
+function mtRefresh(){const sc=document.querySelector('#app .monthly-scroll'),card=sc&&sc.closest('.card');if(!card||!MTIDS){rerenderKeepScroll();return}card.insertAdjacentHTML('afterend',monthlyTable(MTIDS));const nw=card.nextElementSibling;card.remove();stackTables(nw);markAmts(nw);dbDirtySoon()}
 function setMt(k,v){S[k]=v;S.dirty=true;save();mtRefresh()}
 function toggleChc(){S.chc=!S.chc;save();const el=document.querySelector('#app .chips');if(!el||!CHIPSF){render();return}el.outerHTML=CHIPSF()}
 function setDz(k){if(k==='own'){if(S.dz==='own'){S.dz='ring';S.dzo=true}else S.dzo=!S.dzo}else{if(S.dz==='own'){S.dzo=true}S.dz=k}S.dirty=true;save();const el=document.querySelector('#app .pnl.s5');if(!el||!DZF){rerenderKeepScroll();return}el.innerHTML=DZF();markAmts(el);dbDirty()}
@@ -6743,10 +6833,18 @@ function ovScrollSync(){document.body.classList.toggle('ovopen',!!document.query
 new MutationObserver(ovScrollSync).observe(document.body,{childList:true});
 document.addEventListener('click',e=>{if(CMPOPEN&&!e.target.closest?.('.cmpm')){CMPOPEN=false;devRefresh()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(CMPOPEN){CMPOPEN=false;devRefresh()}else if(CMPOV)ovClose()}});
-function dbDirty(){if(S.snapM&&typeof S.snapM!=='object')S.snapM=null;
- if(S.snapM!=null){S.dirty=JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}})!==JSON.stringify({...S.snapM,nm:S.snapM.nm||{}})||JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko})!==S.snapP||JSON.stringify(S.cm||{})!==(S.snapCm??'{}')}
+function dbDirty(){
+ if(S.snapM&&typeof S.snapM!=='object'&&S.snapM.slice(0,2)!=='h:')S.snapM=null;
+ if(S.snapM!=null){const mSame=typeof S.snapM==='object'?JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}})===JSON.stringify({...S.snapM,nm:S.snapM.nm||{}}):S.snapM===snapHash(snapSrc());
+  const pSame=typeof S.snapP==='string'&&S.snapP.slice(0,2)==='h:'?S.snapP===snapHash(snapPSrc()):snapPSrc()===S.snapP;
+  const cSame=typeof S.snapCm==='string'&&S.snapCm.slice(0,2)==='h:'?S.snapCm===snapHash(snapCmSrc()):snapCmSrc()===(S.snapCm??'{}');
+  S.dirty=!mSame||!pSame||!cSame}
  const el=$('#dbdirty');if(el)el.hidden=!S.dirty}
-function render(){const A=$('#app');CH=[];fbRefresh();depUI();mfSuggest();mfList();dbDirty();{const st=$('#stamp');if(st){const bad=Object.values(S.ls||{}).filter(x=>x.e).length;st.textContent=S.lt?'Kurse vom '+fdt(S.lt)+(bad?' · '+bad+' Fehler':''):'Keine Kurse geladen';st.classList.toggle('bad',!!bad)}}$('#warn').innerHTML=W.map(w=>`<div class="warn">${w}</div>`).join('');
+/* Die Prüfung „ungesicherte Änderungen“ rechnet über alle Kurse. Sie wird deshalb nach einem
+   Aufbau gebündelt ausgeführt, statt bei jedem der mehreren Renders hintereinander. */
+let DBDT=0;
+function dbDirtySoon(){if(DBDT)clearTimeout(DBDT);DBDT=setTimeout(()=>{DBDT=0;dbDirty()},120)}
+function render(){const A=$('#app');CH=[];fbRefresh();depUI();mfSuggest();mfList();dbDirtySoon();{const st=$('#stamp');if(st){const bad=Object.values(S.ls||{}).filter(x=>x.e).length;st.textContent=S.lt?'Kurse vom '+fdt(S.lt)+(bad?' · '+bad+' Fehler':''):'Keine Kurse geladen';st.classList.toggle('bad',!!bad)}}$('#warn').innerHTML=W.map(w=>`<div class="warn">${w}</div>`).join('');
  if(!Object.keys(E).length){A.innerHTML=['cockpit','kurse','vap','plan'].map(t=>`<div class="card empty" data-t="${t}"><h2>Noch keine Daten</h2><p class="mut">Lade im Bereich „Import / Export“ deine Dipsy-CSV, dann erscheinen hier deine Auswertungen.</p><button onclick="setTab('import')">Zum Import</button> <button type="button" class="g" onclick="demoLoad()">Demo-Depot ansehen</button></div>`).join('');return}
  const ids=Object.keys(E).sort((a,b)=>E[a].name.localeCompare(E[b].name)),focusIds=Array.isArray(S.ci)?ids.filter(i=>S.ci.includes(i)):ids;COCKPIT_ETFS=Array.isArray(S.ci)&&focusIds.length<ids.length?focusIds:null;
  let tv=0,tc=0,tvap=0;const R=ids.map(i=>{const q=held(i),pr=S.p[i+'|cur'],c=E[i].lots.reduce((a,l)=>a+l.q*l.pr,0),v=pr?q*pr:null,vp=E[i].lots.reduce((a,l)=>a+l.q*lotVap(i,l),0);
@@ -7079,7 +7177,7 @@ function imOpen(text,paste){const rows=csvParse(text);let hdrOk=true;if(paste&&r
  if(!el){const st=document.createElement('style');st.textContent='#imdlg{position:fixed;inset:0;z-index:1000;background:rgba(10,20,40,.55);overflow:auto;padding:16px;display:none}#imdlg.on{display:block}.imbox{max-width:1180px;width:100%;margin:3vh auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--pop)}.imbox table{width:100%;border-collapse:collapse;margin:10px 0}.imbox th,.imbox td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}.imbox td{white-space:normal;overflow-wrap:break-word;min-width:0}.imbox select{max-width:100%}.imex{color:var(--mut);font-size:12px}.imbox .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}.imbox h2{margin:0 0 4px}.iml{display:flex;flex-direction:column;max-height:52vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:6px}.iml label{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13.5px}.iml label:hover{background:var(--tint)}.iml label.al{font-weight:650;border-bottom:1px solid var(--line2)}.iml input{width:16px;height:16px;accent-color:var(--acc2);flex:none;margin:0}.iml .cnt{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}';document.head.appendChild(st);el=document.createElement('div');el.id='imdlg';document.body.appendChild(el)}
  let imMerge=(S.csv||'').replace(/^\uFEFF/,'').trim().split(/\r?\n/).length>1;
  const opts=k=>'<option value="-1">– nicht vorhanden –</option>'+H.map((h,j)=>`<option value="${j}"${M[k]===j?' selected':''}>${imEsc(h)}</option>`).join('');
- const close=()=>el.classList.remove('on'),finalize=csv=>{let add=0,dup=0,merged=false;if(imMerge&&(S.csv||'').trim()){const m=mergeTxCsv(S.csv,csv);S.csv=m.csv;add=m.added;dup=m.dup;merged=true}else{S.csv=csv;S.sales=[];S.mft=[];S.impr=[]}S.snapM=JSON.parse(JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}}));S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});S.dirty=false;save();close();init();setTab('cockpit');if(!merged||add)reloadPrices();if(imMerge)toast(add?add+' neue Buchung'+(add>1?'en':'')+' ergänzt'+(dup?', '+dup+' bereits vorhanden':''):'Keine neuen Buchungen gefunden.')};
+ const close=()=>el.classList.remove('on'),finalize=csv=>{let add=0,dup=0,merged=false;if(imMerge&&(S.csv||'').trim()){const m=mergeTxCsv(S.csv,csv);S.csv=m.csv;add=m.added;dup=m.dup;merged=true}else{S.csv=csv;S.sales=[];S.mft=[];S.impr=[]}S.snapM=snapHash(snapSrc());S.snapP=snapHash(snapPSrc());S.dirty=false;save();close();init();setTab('cockpit');if(!merged||add)reloadPrices();if(imMerge)toast(add?add+' neue Buchung'+(add>1?'en':'')+' ergänzt'+(dup?', '+dup+' bereits vorhanden':''):'Keine neuen Buchungen gefunden.')};
  function imGate(){el.classList.add('on');el.innerHTML=`<div class="imbox" role="dialog" aria-label="Spalten zuordnen"><h2>Spalten zuordnen</h2><div class="mut">Für jede benötigte Angabe ist eine Spalte deiner Datei vorgeschlagen. Prüfe die Zuordnung und passe sie bei Bedarf an. Nötig sind Kennung, Datum und mindestens zwei der drei Angaben Stückzahl, Preis je Anteil und Gesamtbetrag. Erkannt werden Kauf, Verkauf, Einlieferung und Auslieferung. Bei „Security transfer“ entscheidet das Vorzeichen der Stückzahl: negativ = Auslieferung, sonst Einlieferung. Geld-Ein- und -Auszahlungen werden übersprungen. Ohne Art gelten negative Stückzahlen oder Beträge als Verkauf, alles andere als Kauf. Yahoo-Ticker, Teilfreistellung und Wertpapiertyp sind optional und werden direkt bei „Kurse und Einstellungen“ eingetragen.</div><table class="imm"><tr><th>Benötigte Angabe</th><th>Spalte in deiner Datei</th><th>Beispielwerte</th></tr>${IMF.map(F=>`<tr><td>${F.l}</td><td><select data-k="${F.k}" aria-label="${F.l}">${opts(F.k)}</select></td><td class="imex" id="imx-${F.k}"></td></tr>`).join('')}</table><label style="display:flex;gap:9px;align-items:flex-start;margin:12px 0;font-size:13px;line-height:1.35"><input type="checkbox" id="immerge" style="width:16px;height:16px;accent-color:var(--acc2);flex:none;margin:1px 0 0" ${imMerge?'checked':''}><span>Vorhandene Buchungen behalten <span class="mut">– neue Buchungen ergänzen, bereits vorhandene überspringen</span></span></label><div id="imsum" class="mut"></div><div id="imprev"></div><div class="row"><button type="button" class="g" id="imno">Abbrechen</button><button type="button" id="imgo">Weiter</button></div></div>`;let res;
   $('#immerge').onchange=()=>{imMerge=$('#immerge').checked};
   const upd=()=>{for(const F of IMF){const j=M[F.k];$('#imx-'+F.k).textContent=j<0?'':R.map(r=>String(r[j]??'').trim()).filter(Boolean).slice(0,3).join(' · ').slice(0,90)}
@@ -7295,9 +7393,9 @@ function dbSaveDialog(){
  sync();sv.focus()
 }
 async function dbSave(mode='download',ids){const {name,blob}=dbFile(ids),st=$('#dbst');st.textContent='';try{
- if(mode==='picker'){const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Depotbuch',accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(blob);await w.close();st.textContent='Gespeichert: '+h.name;S.snapM=JSON.parse(JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}}));S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});S.snapCm=JSON.stringify(S.cm||{});S.dirty=false;save();dbDirty()}
- else if(mode==='share'){await navigator.share({files:[new File([blob],name,{type:'application/json'})],title:'Depotbuch'});st.textContent='Geteilt.';S.snapM=JSON.parse(JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}}));S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});S.snapCm=JSON.stringify(S.cm||{});S.dirty=false;save();dbDirty()}
- else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);st.textContent='Heruntergeladen: '+name;S.snapM=JSON.parse(JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}}));S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});S.snapCm=JSON.stringify(S.cm||{});S.dirty=false;save();dbDirty()}
+ if(mode==='picker'){const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Depotbuch',accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(blob);await w.close();st.textContent='Gespeichert: '+h.name;S.snapM=snapHash(snapSrc());S.snapP=snapHash(snapPSrc());S.snapCm=snapHash(snapCmSrc());S.dirty=false;save();dbDirty()}
+ else if(mode==='share'){await navigator.share({files:[new File([blob],name,{type:'application/json'})],title:'Depotbuch'});st.textContent='Geteilt.';S.snapM=snapHash(snapSrc());S.snapP=snapHash(snapPSrc());S.snapCm=snapHash(snapCmSrc());S.dirty=false;save();dbDirty()}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);st.textContent='Heruntergeladen: '+name;S.snapM=snapHash(snapSrc());S.snapP=snapHash(snapPSrc());S.snapCm=snapHash(snapCmSrc());S.dirty=false;save();dbDirty()}
 }catch(e){if(e.name!=='AbortError')st.textContent='Speichern fehlgeschlagen: '+(e.message||e)}}
 function mfETFs(){return Object.keys(E||{}).filter(i=>E[i].lots.reduce((a,l)=>a+l.q,0)>1e-9).map(i=>({i,n:dispName(i)||'Unbekannter ETF'})).sort((a,b)=>a.n<b.n?-1:a.n>b.n?1:0)}
 function mfSuggest(){const p=$('#mfpl');if(!p)return;const q=($('#mfi')?.value||'').trim().toLowerCase(),ls=mfETFs(),row=r=>`<label onpointerdown="event.preventDefault()" onclick="mfPick('${r.i}')" role="button" tabindex="-1"><b>${imEsc(r.n)}</b><span class="mut">${r.i}</span></label>`;
@@ -7390,7 +7488,7 @@ function mfAdd(){if(depVirt()){$('#mst').textContent='Bitte zuerst oben ein einz
  put('Symbol',isin);put('Name',name);put('Kaufpreis',pr>0?c(pr):'');put('Stueckzahl',c(q));put('Kaufdatum',dd);put('Art',TYPS[kind]);
  const isNew=!E[isin];S.csv=(txt||H.join(';'))+'\n'+row.join(';');S.mft??=[];S.mft.push({d:dd,art:TYPS[kind],isin,name,q,pr,ts:Date.now(),line:row.join(';')});S.dirty=true;save();init();$('#mfa').value='Kauf';$('#mfd').value=todayISO();const _fi=$('#mfi'),_fn=$('#mfn');if(_fi)_fi.value='';if(_fn)_fn.value='';$('#mfq').value='';$('#mfp').value='';mfSuggest();mfTotal();
  toast(TYPS[kind]+' gespeichert: '+c(q)+' × '+name+' am '+dd+(kind==='in'&&!(pr>0)?' – ohne Einstandskurs':'')+(isXfer(kind)?' (Ein-/Auslieferung, kein Zahlungsfluss)':''),3600);if(isNew)reloadPrices()}
-function bkImport(el){const f=el.files[0];el.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{try{const j=JSON.parse(r.result);if(j.app!=='etf-cockpit'||typeof j.S!=='object'||!j.S)throw 0;if(!await askConfirm('Alle Daten auf diesem Gerät durch die Sicherung ersetzen?','Ersetzen',true))return;S=j.S;stateDefaults();S.dirty=false;save();init();if(j.composition){compImport(j.composition);window.dispatchEvent(new CustomEvent('comp-ready',{detail:{isins:compRelevant()}}))}S.snapM=JSON.parse(JSON.stringify({csv:S.csv||'',sales:S.sales||[],mft:S.mft||[],t:S.t||{},ter:S.ter||{},tf:S.tf||{},dist:S.dist||{},bz:S.bz||{},ki:S.ki??null,nm:S.nm||{}}));S.snapP=JSON.stringify({p:S.p||{},d:S.d||{},dv:S.dv||{},dvo:S.dvo||{},dvf:S.dvf||{},ddt:S.ddt||{},ko:S.ko});S.snapCm=JSON.stringify(S.cm||{});compManualApply();S.dirty=false;save();dbDirty();setTab('cockpit')}catch(e){alert('Das ist keine gültige Cockpit-Sicherung.')}};r.readAsText(f,'utf-8')}
+function bkImport(el){const f=el.files[0];el.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{try{const j=JSON.parse(r.result);if(j.app!=='etf-cockpit'||typeof j.S!=='object'||!j.S)throw 0;if(!await askConfirm('Alle Daten auf diesem Gerät durch die Sicherung ersetzen?','Ersetzen',true))return;S=j.S;stateDefaults();S.dirty=false;save();init();if(j.composition){compImport(j.composition);window.dispatchEvent(new CustomEvent('comp-ready',{detail:{isins:compRelevant()}}))}S.snapM=snapHash(snapSrc());S.snapP=snapHash(snapPSrc());S.snapCm=snapHash(snapCmSrc());compManualApply();S.dirty=false;save();dbDirty();setTab('cockpit')}catch(e){alert('Das ist keine gültige Cockpit-Sicherung.')}};r.readAsText(f,'utf-8')}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 
 document.body.insertAdjacentHTML('beforeend','<div id="itip" role="tooltip"></div>');
@@ -7410,7 +7508,7 @@ function compIsin(i){const k=String(i||'').trim().toUpperCase().replace(/^DEMO-/
 function compRelevant(){const o=new Set();for(const i in E){try{if(ptype(i)!=='fonds'||!(held(i)>1e-9))continue;const x=compIsin(i);if(x)o.add(x)}catch(e){}}return [...o].sort()}
 const compOf=i=>{const x=compIsin(i);return x?{isin:x,laender:COMP.laender[x]||null,detail:COMP.details[x]||null}:null};
 function compReadCache(){if(_compCacheRead)return;_compCacheRead=true;try{const c=JSON.parse(localStorage.getItem(COMP_KEY)||'null');if(!c||c.v!==1)return;for(const k of ['l','d']){const e=c[k],m=COMP.meta[k];if(!e||typeof e.funds!=='object'||!e.funds||!Array.isArray(e.tried))continue;COMP[k==='l'?'laender':'details']=e.funds;m.ts=+e.ts||0;m.gen=e.gen||'';m.tried=e.tried.filter(x=>typeof x==='string')}}catch(e){}}
-function compWriteCache(){try{const o={v:1};for(const k of ['l','d']){const m=COMP.meta[k];o[k]={ts:m.ts,gen:m.gen,tried:m.tried,funds:compStrip(COMP[k==='l'?'laender':'details'])}}localStorage.setItem(COMP_KEY,JSON.stringify(o))}catch(e){}}
+function compWriteCache(){try{const o={v:1};for(const k of ['l','d']){const m=COMP.meta[k];o[k]={ts:m.ts,gen:m.gen,tried:m.tried,funds:compStrip(COMP[k==='l'?'laender':'details'])}}localStorage.setItem(COMP_KEY,JSON.stringify(o))}catch(e){storeErr('cockpit-comp',e)}}
 function compExport(){try{const l=compStrip(COMP.laender||{}),d=compStrip(COMP.details||{});if(!Object.keys(l).length&&!Object.keys(d).length)return null;
  const o={v:1,ts:Date.now()};
  if(Object.keys(l).length)o.l={ts:COMP.meta.l.ts,gen:COMP.meta.l.gen,funds:l};
@@ -7606,7 +7704,7 @@ async function regLogoFill(el){
     if(!dom&&n>1)await new Promise(r=>setTimeout(r,40))
    }
   }
-  REG_LOGOS[key]=dom||'';clearTimeout(REG_LOGO_T);REG_LOGO_T=setTimeout(()=>{try{localStorage.setItem(REG_LOGO_KEY,JSON.stringify(REG_LOGOS))}catch(e){}},1500)
+  REG_LOGOS[key]=dom||'';clearTimeout(REG_LOGO_T);REG_LOGO_T=setTimeout(()=>{try{localStorage.setItem(REG_LOGO_KEY,JSON.stringify(REG_LOGOS))}catch(e){storeErr('reg-logos-v1',e)}},1500)
   await new Promise(r=>setTimeout(r,60))
  }
  if(!dom)return;
